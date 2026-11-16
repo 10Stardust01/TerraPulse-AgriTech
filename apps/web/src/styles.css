@@ -16,7 +16,10 @@
 .app-shell .content-wrap { max-width: none; background: #f6f6f1; min-height: calc(100vh - 116px); }
 .app-shell .form-actions, .workspace-links { flex-wrap: wrap; }
 .app-shell .planting-form { max-width: 28rem; }
+.app-shell .content-wrap .workspace-links .secondary-button,
 .environment-evidence .secondary-button { color: #214c38; }
+.app-shell .content-wrap .workspace-links .secondary-button:hover,
+.environment-evidence .secondary-button:hover { background: #e5eee2; }
 .environment-evidence .evidence-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .environment-evidence .evidence-grid .info-card { min-height: 0; }
 .environment-evidence .evidence-grid li { overflow-wrap: anywhere; }

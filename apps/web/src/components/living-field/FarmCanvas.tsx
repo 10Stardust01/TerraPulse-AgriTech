@@ -312,7 +312,7 @@ function Landscape({ lastZ, reduced, pit }: { lastZ: number; reduced: boolean; p
       const x = vertices.getX(index);
       const z = vertices.getZ(index);
       const y = terrainHeight(x, z, lastZ);
-      const inPit = pit && Math.abs(x - pit.x) < plotWidth * 0.48 && z > pit.z - 1.2 && z < pit.z + 6.2;
+      const inPit = pit && Math.abs(x - pit.x) < plotWidth * 0.55 && z > pit.z - 1.2 && z < pit.z + 13;
       vertices.setY(index, inPit ? -6.2 : y);
       const worked = Math.abs(x) < 32 && z > -26 && z < lastZ + 12;
       const mix = 0.35 + 0.4 * Math.sin(x * 0.11 + z * 0.07) + 0.2 * hash(index);
