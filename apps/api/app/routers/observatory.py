@@ -22,6 +22,7 @@ async def get_scientific_state(
     branch_id: UUID,
     state_date: date,
     session: Annotated[AsyncSession, Depends(get_session)],
+    run_id: UUID | None = None,
 ):
     plot = await session.get(Plot, plot_id)
     branch = await session.get(DecisionBranch, branch_id)
@@ -29,7 +30,7 @@ async def get_scientific_state(
         raise HTTPException(status_code=404, detail={"code": "STATE_SCOPE_NOT_FOUND"})
     if branch.farm_id != farm_id or branch.plot_id != plot_id:
         raise HTTPException(status_code=404, detail={"code": "STATE_SCOPE_NOT_FOUND"})
-    result = await session.execute(
+    query = (
         select(ScientificState, SimulationRun)
         .join(SimulationRun, SimulationRun.id == ScientificState.simulation_run_id)
         .where(
@@ -39,8 +40,10 @@ async def get_scientific_state(
             SimulationRun.farm_id == farm_id,
             SimulationRun.status == "completed",
         )
-        .order_by(SimulationRun.completed_at.desc())
     )
+    if run_id is not None:
+        query = query.where(SimulationRun.id == run_id)
+    result = await session.execute(query.order_by(SimulationRun.completed_at.desc()).limit(1))
     row = result.first()
     if row is None:
         raise HTTPException(status_code=404, detail={"code": "SCIENTIFIC_STATE_UNAVAILABLE"})

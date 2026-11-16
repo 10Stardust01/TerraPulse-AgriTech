@@ -10,7 +10,7 @@ from app.services.soil.exceptions import SoilResponseMalformedError
 from app.services.soil.wcs import SoilGridsWcsClient, sample_geotiff
 
 
-def raster(value=300, *, crs=4326):
+def raster(value=300, *, crs=4326, nodata="-32768"):
     # Signed Int16 raster with a distinguishable upper-left pixel.
     import struct
 
@@ -21,7 +21,7 @@ def raster(value=300, *, crs=4326):
         tags[code] = values
     tags.tagtype[34735] = 3
     tags[34735] = (1, 1, 0, 2, 1025, 0, 1, 1, 2048, 0, 1, crs)
-    tags[42113] = "-32768"
+    tags[42113] = nodata
     # Pillow writes I mode as Int32. Patch the baseline TIFF sample size and
     # strip byte count, then replace the strip with the equivalent Int16 data.
     out = BytesIO()
@@ -44,6 +44,7 @@ def raster(value=300, *, crs=4326):
 
 def test_geotiff_samples_containing_pixel_and_rejects_invalid_georeferencing():
     assert sample_geotiff(raster(0), 15.995, 75.015) == 0
+    assert sample_geotiff(raster(0, nodata="0"), 15.995, 75.015) is None
     assert sample_geotiff(raster(-32768), 15.995, 75.015) is None
     for content, lat, lon in [
         (raster(crs=3857), 15.995, 75.015),

@@ -1,9 +1,4 @@
-"""Limited, auditable pitch scenario delivery to a real opted-in Telegram chat.
-
-Never writes fabricated weather or scientific evidence. The separate
-telegram_pitch_sends receipt table records only illustrative messages. Both
-farm workspace ownership and an explicit server-side farm allowlist apply.
-"""
+"""Allowlisted Telegram sends with separate modes for forecasts and training scenarios."""
 from __future__ import annotations
 
 import hmac
@@ -11,6 +6,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
@@ -19,7 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.access import require_farm_access, workspace_digest
 from app.core.db import SessionFactory, get_session
-from app.models import Farm, Plot, CropIdentity
+from app.models import CropIdentity, EnvironmentalSnapshot, Farm, Plot
+from app.services.farmer_alerts.decision import evaluate_weather
+from app.services.farmer_alerts.messages import render
 from app.services.farmer_alerts.models import TelegramSubscription, PitchAlertSend
 from app.services.farmer_alerts.pitch_message import rainfall_watch_message
 from app.services.farmer_alerts.telegram import TelegramClient
@@ -32,6 +30,7 @@ MAX_SENDS_PER_DAY = 4
 class PitchSendRequest(BaseModel):
     # The operator uses this for safely retrying if the browser loses the response.
     requestId: UUID
+    useForecast: bool = False
 
 
 class AdminPitchSendRequest(BaseModel):
@@ -92,11 +91,62 @@ async def pitch_alert_status(
             "cooldownSeconds": cooldown, "scenario": "rainfall-watch"}
 
 
-async def _send_pitch(farm_id: UUID, request_id: UUID, *, browser_digest: str | None = None) -> dict:
+async def _forecast_message(session: AsyncSession, farm: Farm, now: datetime, locale: str) -> str:
+    rows = await session.execute(
+        select(EnvironmentalSnapshot, Plot, CropIdentity)
+        .join(Plot, Plot.id == EnvironmentalSnapshot.plot_id)
+        .outerjoin(CropIdentity, CropIdentity.id == Plot.crop_id)
+        .where(EnvironmentalSnapshot.farm_id == farm.id, Plot.farm_id == farm.id)
+        .order_by(EnvironmentalSnapshot.created_at.desc())
+        .limit(16)
+    )
+    local_date = now.astimezone(ZoneInfo(farm.timezone)).date()
+    checked_plots = set()
+    for snapshot, plot, crop in rows:
+        c1 = (snapshot.payload or {}).get("c1Input") or {}
+        if (
+            plot.id in checked_plots
+            or c1.get("farmId") != str(farm.id)
+            or "open-meteo:forecast" not in c1.get("dataSourceIds", [])
+        ):
+            continue
+        if any(row.get("ensembleMemberId") for row in c1.get("dailyWeather", [])):
+            continue
+        forecast_source = next(
+            (source for source in c1.get("provenance", [])
+             if source.get("sourceId") == "open-meteo:forecast"),
+            None,
+        )
+        if not forecast_source or c1.get("simulationPeriod", {}).get("endDate", "") < local_date.isoformat():
+            continue
+        # The forecast source is independent of soil readiness or crop model capability.
+        forecast = {
+            **c1,
+            "availability": {"status": "available"},
+            "retrievedAt": forecast_source.get("retrievedAt"),
+            "dataSourceIds": ["open-meteo:forecast"],
+            "provenance": [forecast_source],
+        }
+        checked_plots.add(plot.id)
+        events = evaluate_weather(
+            farm_id=farm.id, plot_id=plot.id, crop_name=crop.canonical_name if crop else "your crop",
+            c1=forecast, on_date=local_date, now=now,
+        )
+        if events:
+            event = events[0]
+            return f"{render(event.payload(), locale)}\n{event.evidence}\nSource: Open-Meteo forecast."
+    raise HTTPException(409, "No fresh stored forecast meets the rainfall-watch threshold. Prepare weather evidence for the next three days and try again.")
+
+
+async def _send_pitch(
+    farm_id: UUID, request_id: UUID, *, browser_digest: str | None = None,
+    use_forecast: bool = False,
+) -> dict:
     if not _authorized_pitch_farm(farm_id):
         raise HTTPException(404, "Pitch alert not enabled for this farm")
     now = datetime.now(timezone.utc)
     receipt_id = uuid4()
+    scenario = "rainfall-forecast" if use_forecast else "rainfall-watch"
     async with SessionFactory() as session:
         async with session.begin():
             await require_farm_access(session, farm_id, browser_digest)
@@ -111,8 +161,11 @@ async def _send_pitch(farm_id: UUID, request_id: UUID, *, browser_digest: str | 
                 PitchAlertSend.request_id == request_id,
             ))
             if existing is not None:
+                if existing.scenario != scenario:
+                    raise HTTPException(409, "Request ID already belongs to another alert type")
                 return {"sent": existing.status == "sent", "status": existing.status,
-                        "receiptId": str(existing.id), "replayed": True}
+                        "receiptId": str(existing.id), "replayed": True,
+                        "telegramMessageId": existing.telegram_message_id}
             sub = await _available_sub(session, farm_id)
             if sub is None:
                 raise HTTPException(409, "Connect Telegram for this farm first")
@@ -134,17 +187,23 @@ async def _send_pitch(farm_id: UUID, request_id: UUID, *, browser_digest: str | 
             plot_pair = row.first()
             crop_name = (plot_pair[1].canonical_name if plot_pair and plot_pair[1]
                          else "your crop")
+            if use_forecast and not (sub.categories or {}).get("weather", False):
+                raise HTTPException(409, "Enable weather alerts in your connected Telegram chat first")
+            message = (
+                await _forecast_message(session, farm, now, sub.locale)
+                if use_forecast else rainfall_watch_message(crop_name)
+            )
             chat_id = sub.chat_id
             receipt = PitchAlertSend(
                 id=receipt_id, farm_id=farm_id, subscription_id=sub.id,
-                request_id=request_id, scenario="rainfall-watch",
+                request_id=request_id, scenario=scenario,
                 status="sending", created_at=now,
             )
             session.add(receipt)
 
     # Do not hold database locks while waiting on Telegram's network.
     try:
-        result = await TelegramClient().send(chat_id, rainfall_watch_message(crop_name))
+        result = await TelegramClient().send(chat_id, message)
         success = bool(result.success and result.message_id is not None)
         message_id = result.message_id if success else None
         error_code = None if success else (result.error_code or "SEND_NOT_CONFIRMED")[:80]
@@ -158,16 +217,19 @@ async def _send_pitch(farm_id: UUID, request_id: UUID, *, browser_digest: str | 
                 stored.telegram_message_id = message_id
                 stored.error_code = error_code
     if not success:
-        raise HTTPException(502, "Telegram could not confirm scenario delivery")
+        raise HTTPException(502, "Telegram could not confirm message delivery")
     return {"sent": True, "status": "sent", "receiptId": str(receipt_id),
-            "scenario": "rainfall-watch", "telegramMessageId": message_id}
+            "scenario": scenario, "telegramMessageId": message_id}
 
 
 @router.post("/farms/{farm_id}/pitch-alert")
 async def pitch_alert_send(
     farm_id: UUID, payload: PitchSendRequest, request: Request,
 ) -> dict:
-    return await _send_pitch(farm_id, payload.requestId, browser_digest=workspace_digest(request))
+    return await _send_pitch(
+        farm_id, payload.requestId, browser_digest=workspace_digest(request),
+        use_forecast=payload.useForecast,
+    )
 
 
 @router.post("/telegram/pitch-send")

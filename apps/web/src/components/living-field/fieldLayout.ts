@@ -1,4 +1,4 @@
-export type FieldPlot = { id: string; label: string };
+export type FieldPlot = { id: string; label: string; cropName?: string };
 export type FieldLayout = FieldPlot & { x: number; z: number; index: number };
 export type FieldSide = "original" | "alternative";
 
@@ -8,6 +8,7 @@ export const examplePlots: FieldPlot[] = [
   { id: "east", label: "East millet" },
   { id: "orchard", label: "Orchard block" },
   { id: "lower", label: "Wheat field" },
+  { id: "okra", label: "Okra rows", cropName: "Okra" },
 ];
 
 export const plotWidth = 24;

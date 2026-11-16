@@ -5,6 +5,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from app.models import BranchDecision, DecisionBranch, EnvironmentalSnapshot, Plot, TimelineEvent
+from app.services.branches_schemas import IrrigationPlan
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,16 +38,26 @@ class BranchService:
         decision_type: str = "baseline",
         decision_diff: dict[str, Any] | None = None,
         parent_branch_id: UUID | None = None,
+        irrigation_plan: IrrigationPlan | None = None,
     ) -> DecisionBranch:
         await self._plot(farm_id, plot_id)
         snapshot = await self.session.get(EnvironmentalSnapshot, snapshot_id)
         if snapshot is None or snapshot.farm_id != farm_id or snapshot.plot_id != plot_id:
             raise ValueError("SNAPSHOT_OWNERSHIP_MISMATCH")
         diff = decision_diff or {}
-        self._validate_decision(decision_type, diff)
+        if irrigation_plan is None:
+            self._validate_decision(decision_type, diff)
+        elif decision_type != "irrigation" or parent_branch_id is None:
+            raise ValueError("IRRIGATION_REQUIRES_BASELINE")
         parent = None
         if parent_branch_id is not None:
             parent = await self._branch(farm_id, plot_id, parent_branch_id)
+        if irrigation_plan is not None:
+            if parent.base_snapshot_hash != snapshot.input_hash:
+                raise ValueError("BRANCH_SNAPSHOT_MISMATCH")
+            period = (snapshot.payload.get("c1Input") or {}).get("simulationPeriod") or {}
+            if not period.get("startDate", "") <= effective_date.isoformat() <= period.get("endDate", ""):
+                raise ValueError("IRRIGATION_DATE_OUTSIDE_EVIDENCE_PERIOD")
         branch = DecisionBranch(
             id=uuid4(),
             farm_id=farm_id,
@@ -62,6 +73,24 @@ class BranchService:
         )
         self.session.add(branch)
         await self.session.flush()
+        from app.services.resources import ResourceService
+
+        resources = ResourceService(self.session)
+        await resources.initialize_branch_ledgers(farm_id, branch.id, parent_branch_id, effective_date)
+        if irrigation_plan is not None:
+            _, ledger = await resources.allocate(
+                farm_id, irrigation_plan.resource_id, branch.id,
+                plot_id=plot_id, allocation_id=str(branch.id), idempotency_key=str(branch.id),
+                allocation_date=effective_date, requested=irrigation_plan.withdrawn_litres,
+                withdrawn=irrigation_plan.withdrawn_litres, effective=irrigation_plan.effective_litres,
+                provenance={"kind": "scenario-assumption"}, commit=False,
+            )
+            diff = {
+                "ledger": {"ledgerHash": ledger.ledger_hash, "resourceId": str(irrigation_plan.resource_id)},
+                "withdrawnLitres": str(irrigation_plan.withdrawn_litres),
+                "effectiveLitres": str(irrigation_plan.effective_litres),
+            }
+            branch.decision_diff = diff
         self.session.add(
             BranchDecision(
                 id=uuid4(), branch_id=branch.id, decision_type=decision_type, payload=diff
@@ -78,15 +107,6 @@ class BranchService:
                 description=self._description(decision_type, diff, parent is not None),
                 payload={"decisionType": decision_type, "decisionDiff": diff},
             )
-        )
-        from app.services.resources import ResourceService
-
-        await self.session.flush()
-        await ResourceService(self.session).initialize_branch_ledgers(
-            farm_id,
-            branch.id,
-            parent.id if parent else None,
-            effective_date,
         )
         await self.session.commit()
         await self.session.refresh(branch)

@@ -1,4 +1,4 @@
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
   BoxGeometry,
@@ -10,8 +10,13 @@ import {
   InstancedMesh,
   Object3D,
   PlaneGeometry,
+  RepeatWrapping,
   ShaderMaterial,
+  Shape,
+  ShapeGeometry,
   SphereGeometry,
+  TextureLoader,
+  Vector2,
   Vector3,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -20,7 +25,7 @@ import { FieldLayout, FieldSide, plotDepth, plotWidth, sideColors } from "./fiel
 
 type ViewMode = "farm" | "soil";
 type CameraView = "overview" | "focus" | "ground";
-type CropKind = "maize" | "wheat" | "turmeric" | "millet" | "orchard";
+type CropKind = "maize" | "wheat" | "turmeric" | "millet" | "orchard" | "okra" | "unmodeled";
 
 type Props = {
   layout: FieldLayout[];
@@ -31,6 +36,7 @@ type Props = {
   showRoots: boolean;
   showMoisture: boolean;
   soilDepth: number;
+  canopyFraction?: number;
   cameraCommand: { view: CameraView; revision: number };
   onSelect: (id: string) => void;
   onUnavailable: () => void;
@@ -48,7 +54,8 @@ export function cropKind(label: string): CropKind {
   if (text.includes("turmeric") || text.includes("haldi")) return "turmeric";
   if (text.includes("orchard")) return "orchard";
   if (text.includes("millet")) return "millet";
-  return "maize";
+  if (/\b(okra|bhindi|abelmoschus esculentus)\b/.test(text)) return "okra";
+  return "unmodeled";
 }
 
 function terrainHeight(x: number, z: number, lastZ: number) {
@@ -95,10 +102,38 @@ const turmericA = turmericLeaf(0.2);
 const turmericB = turmericLeaf(2.15);
 const turmericC = turmericLeaf(4.1);
 
+const okraStem = new CylinderGeometry(0.034, 0.058, 1.46, 6);
+okraStem.translate(0, 0.73, 0);
+
+function okraLeaf(angle: number, height: number) {
+  const outline = new Shape();
+  outline.moveTo(0, 0);
+  outline.lineTo(-0.43, 0.36);
+  outline.lineTo(-0.15, 0.32);
+  outline.lineTo(-0.19, 0.56);
+  outline.lineTo(0, 0.44);
+  outline.lineTo(0.12, 0.66);
+  outline.lineTo(0.2, 0.39);
+  outline.lineTo(0.41, 0.46);
+  outline.closePath();
+  const geometry = new ShapeGeometry(outline);
+  geometry.rotateX(-1.2);
+  geometry.rotateY(angle);
+  geometry.translate(0, height, 0);
+  return geometry;
+}
+
+const okraLeaves = [okraLeaf(0.3, 0.66), okraLeaf(2.6, 0.94), okraLeaf(4.7, 1.22)];
+const okraPod = new CylinderGeometry(0.012, 0.081, 0.35, 5);
+okraPod.rotateZ(-0.28);
+okraPod.translate(0.19, 1.13, 0);
+
 const orchardTrunk = new CylinderGeometry(0.12, 0.18, 1.35, 6);
 orchardTrunk.translate(0, 0.68, 0);
 const orchardCrown = new SphereGeometry(0.85, 8, 6);
 orchardCrown.translate(0, 1.85, 0);
+
+const soilNormalStrength = new Vector2(0.65, 0.65);
 
 const ridgeGeo = new BoxGeometry(0.78, 0.14, 15.6);
 ridgeGeo.translate(0, 0.08, 0);
@@ -111,7 +146,10 @@ function cropSpec(kind: CropKind, reduced: boolean) {
     turmeric: { rows: 8, along: 7, rowGap: 2.4, alongGap: 2.05 },
     millet: { rows: 15, along: 16, rowGap: 1.3, alongGap: 0.9 },
     orchard: { rows: 4, along: 3, rowGap: 4.6, alongGap: 4.4 },
+    okra: { rows: 8, along: 9, rowGap: 2.45, alongGap: 1.7 },
+    unmodeled: { rows: 0, along: 0, rowGap: 0, alongGap: 0 },
   }[kind];
+  if (kind === "unmodeled") return table;
   return {
     rows: Math.max(2, Math.round(table.rows * scale)),
     along: Math.max(2, Math.round(table.along * scale)),
@@ -717,19 +755,27 @@ function paint(mesh: InstancedMesh | null, index: number, object: Object3D, colo
 }
 
 function CropPlot({
-  plot, active, side, reduced, cutaway, onSelect,
+  plot, active, side, reduced, cutaway, canopyFraction, onSelect,
 }: {
   plot: FieldLayout;
   active: boolean;
   side: FieldSide;
   reduced: boolean;
   cutaway: boolean;
+  canopyFraction?: number;
   onSelect: Props["onSelect"];
 }) {
-  const kind = cropKind(plot.label);
+  const kind = cropKind(plot.cropName ?? plot.label);
   const spec = cropSpec(kind, reduced);
   const count = spec.rows * spec.along;
-  const vigor = side === "alternative" ? 1.18 : 1;
+  const vigor = canopyFraction === undefined ? 1 : Math.sqrt(canopyFraction);
+  const normalMap = useLoader(TextureLoader, `${import.meta.env.BASE_URL}field/brown-mud-normal.webp`);
+  useLayoutEffect(() => {
+    normalMap.wrapS = RepeatWrapping;
+    normalMap.wrapT = RepeatWrapping;
+    normalMap.repeat.set(9, 7);
+    normalMap.needsUpdate = true;
+  }, [normalMap]);
   const stalk = useRef<InstancedMesh>(null);
   const leafA = useRef<InstancedMesh>(null);
   const leafB = useRef<InstancedMesh>(null);
@@ -765,6 +811,9 @@ function CropPlot({
           stalkColor.set("#2f8a45").lerp(new Color("#145c30"), hash(seed + 7)).multiplyScalar(0.9 + hash(seed) * 0.25);
           if (side === "original") stalkColor.lerp(new Color("#a8a05a"), 0.18);
           headColor.copy(stalkColor);
+        } else if (kind === "okra") {
+          stalkColor.set("#498343").lerp(new Color("#285535"), hash(seed + 7));
+          headColor.set("#5e9c38");
         } else if (kind === "orchard") {
           stalkColor.set("#5c4634");
           headColor.set(hash(seed) > 0.5 ? "#3d7344" : "#4e8a46");
@@ -811,11 +860,11 @@ function CropPlot({
   return <group position={[plot.x, 0, plot.z]}>
     {!cutaway && <mesh rotation-x={-Math.PI / 2} position={[0, 0.02, 0]} receiveShadow onClick={select}>
       <planeGeometry args={[plotWidth, plotDepth]} />
-      <meshStandardMaterial color={soil} roughness={1} />
+      <meshStandardMaterial color={soil} normalMap={normalMap} normalScale={soilNormalStrength} roughness={1} />
     </mesh>}
     {cutaway && <mesh rotation-x={-Math.PI / 2} position={[0, 0.025, -4.7]} receiveShadow onClick={select}>
       <planeGeometry args={[plotWidth, 8.4]} />
-      <meshStandardMaterial color={soil} roughness={1} />
+      <meshStandardMaterial color={soil} normalMap={normalMap} normalScale={soilNormalStrength} roughness={1} />
     </mesh>}
     {kind === "maize" && <instancedMesh ref={blades} args={[ridgeGeo, undefined, spec.rows]} raycast={() => null}>
       <meshStandardMaterial color="#5a4030" roughness={1} />
@@ -826,6 +875,13 @@ function CropPlot({
       <instancedMesh ref={leafB} args={[maizeLeafB, undefined, count]} raycast={() => null}><meshStandardMaterial color="#ffffff" roughness={0.72} side={DoubleSide} /></instancedMesh>
       <instancedMesh ref={leafC} args={[maizeLeafC, undefined, count]} raycast={() => null}><meshStandardMaterial color="#ffffff" roughness={0.72} side={DoubleSide} /></instancedMesh>
       <instancedMesh ref={head} args={[maizeTassel, undefined, count]} raycast={() => null}><meshStandardMaterial color="#ffffff" roughness={0.55} /></instancedMesh>
+    </>}
+    {kind === "okra" && <>
+      <instancedMesh ref={stalk} args={[okraStem, undefined, count]} castShadow raycast={() => null}><meshStandardMaterial roughness={0.8} /></instancedMesh>
+      <instancedMesh ref={leafA} args={[okraLeaves[0], undefined, count]} raycast={() => null}><meshStandardMaterial side={DoubleSide} roughness={0.73} /></instancedMesh>
+      <instancedMesh ref={leafB} args={[okraLeaves[1], undefined, count]} raycast={() => null}><meshStandardMaterial side={DoubleSide} roughness={0.73} /></instancedMesh>
+      <instancedMesh ref={leafC} args={[okraLeaves[2], undefined, count]} raycast={() => null}><meshStandardMaterial side={DoubleSide} roughness={0.73} /></instancedMesh>
+      <instancedMesh ref={head} args={[okraPod, undefined, count]} raycast={() => null}><meshStandardMaterial roughness={0.65} /></instancedMesh>
     </>}
     {(kind === "wheat" || kind === "millet") && <>
       <instancedMesh ref={stalk} args={[wheatStalk, undefined, count]} raycast={() => null}><meshStandardMaterial color="#ffffff" roughness={0.8} /></instancedMesh>
@@ -868,6 +924,16 @@ const SOIL_LAYERS = [
 
 function Specimen({ kind, side }: { kind: CropKind; side: FieldSide }) {
   const dry = side === "original";
+  if (kind === "unmodeled") return null;
+  if (kind === "okra") {
+    return <group>
+      <mesh geometry={okraStem}><meshStandardMaterial color="#498343" /></mesh>
+      {okraLeaves.map((leaf) => <mesh key={leaf.uuid} geometry={leaf}>
+        <meshStandardMaterial color={dry ? "#487442" : "#327544"} side={DoubleSide} />
+      </mesh>)}
+      <mesh geometry={okraPod}><meshStandardMaterial color="#5e9c38" /></mesh>
+    </group>;
+  }
   if (kind === "wheat" || kind === "millet") {
     const stalk = kind === "wheat" && !dry ? "#c6a84e" : "#7f9a3e";
     const head = kind === "wheat" && !dry ? "#f0d56a" : "#9aaa55";
@@ -937,7 +1003,7 @@ function SoilCutaway({
   soilDepth: number;
   onSelect: Props["onSelect"];
 }) {
-  const kind = cropKind(plot.label);
+  const kind = cropKind(plot.cropName ?? plot.label);
   const shown = SOIL_LAYERS.slice(0, Math.max(2, Math.min(SOIL_LAYERS.length, soilDepth + 1)));
   let depth = 0;
   const layers = shown.map((layer) => {
@@ -982,6 +1048,7 @@ function SoilCutaway({
 function Roots({ kind, limit, faceZ, vigor }: { kind: CropKind; limit: number; faceZ: number; vigor: number }) {
   const z = faceZ + 0.12;
   const bone = "#e4d2b4";
+  if (kind === "unmodeled") return null;
   if (kind === "turmeric") {
     return <group>
       {Array.from({ length: 5 }, (_, index) => {
@@ -1019,7 +1086,8 @@ function Roots({ kind, limit, faceZ, vigor }: { kind: CropKind; limit: number; f
       })}
     </group>;
   }
-  const reach = Math.min(limit - 0.12, (kind === "orchard" ? 1.6 : 2.85) * vigor);
+  const rootDepth = { orchard: 1.6, maize: 2.85, okra: 1.45 }[kind];
+  const reach = Math.min(limit - 0.12, rootDepth * vigor);
   if (reach < 0.3) return null;
   return <group>
     {Array.from({ length: kind === "orchard" ? 4 : 6 }, (_, index) => {
@@ -1121,7 +1189,8 @@ export default function FarmCanvas(props: Props) {
     <Tractor />
     <GrassTufts reduced={reduced} />
     {layout.map((plot) => <CropPlot key={plot.id} plot={plot} active={selected.id === plot.id} side={side} reduced={reduced}
-      cutaway={mode === "soil" && plot.id === selected.id} onSelect={onSelect} />)}
+      cutaway={mode === "soil" && plot.id === selected.id}
+      canopyFraction={selected.id === plot.id ? props.canopyFraction : undefined} onSelect={onSelect} />)}
     {mode === "soil" && <SoilCutaway plot={selected} side={side} showRoots={showRoots} showMoisture={showMoisture} soilDepth={soilDepth} onSelect={onSelect} />}
   </Canvas>;
 }

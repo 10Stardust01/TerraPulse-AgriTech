@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import sys
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -54,12 +54,34 @@ class ComparisonService:
         if not run_a.science_envelope or not run_b.science_envelope:
             raise ValueError("SCIENCE_ENVELOPE_MISSING")
 
+        alternative = branch_map[branch_b_id]
+        a_inputs = run_a.input_provenance or {}
+        b_inputs = run_b.input_provenance or {}
+        planned_ledger = (alternative.decision_diff or {}).get("ledger") or {}
+        run_ledger = b_inputs.get("c8Ledger") or {}
+        irrigation_fork = (
+            alternative.parent_branch_id == branch_a_id and alternative.decision_type == "irrigation"
+            and a_inputs.get("irrigationMode") == "rainfed"
+            and b_inputs.get("irrigationMode") == "irrigated"
+            and bool(planned_ledger.get("ledgerHash"))
+            and planned_ledger["ledgerHash"] == run_ledger.get("ledgerHash")
+            and planned_ledger.get("resourceId") == run_ledger.get("resourceId")
+        )
+        if irrigation_fork:
+            if fork_date is not None and fork_date != alternative.effective_date:
+                raise ValueError("IRRIGATION_FORK_DATE_MISMATCH")
+            fork_date = alternative.effective_date
+        elif fork_date is None and alternative.parent_branch_id == branch_a_id and alternative.decision_type == "planting_date":
+            earliest = min(date.fromisoformat(run.science_envelope["plantingDate"]) for run in (run_a, run_b))
+            fork_date = earliest - timedelta(days=1)
+
         result = self._compare(
             run_a.science_envelope,
             run_b.science_envelope,
             run_a,
             run_b,
             fork_date,
+            allow_irrigation_fork=irrigation_fork,
         )
         result["c5"] = self._project_c5(result, run_a, run_b, fork_date or date.today())
         status = result["status"]
@@ -113,6 +135,8 @@ class ComparisonService:
         run_a: SimulationRun,
         run_b: SimulationRun,
         fork_date: date | None,
+        *,
+        allow_irrigation_fork: bool = False,
     ) -> dict[str, Any]:
         science_path = Path(__file__).parents[4] / "packages" / "science" / "src"
         if str(science_path) not in sys.path:
@@ -123,7 +147,10 @@ class ComparisonService:
         b = dict(envelope_b)
         a["runId"], b["runId"] = str(run_a.id), str(run_b.id)
         a["status"], b["status"] = "completed", "completed"
-        return compare_runs(a, b, fork_date=fork_date.isoformat() if fork_date else None)
+        return compare_runs(
+            a, b, fork_date=fork_date.isoformat() if fork_date else None,
+            allow_irrigation_fork=allow_irrigation_fork,
+        )
 
     @staticmethod
     def _provenance(run: SimulationRun) -> dict[str, Any]:

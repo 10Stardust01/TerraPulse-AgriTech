@@ -10,6 +10,7 @@ export type FieldScenario = {
   label: string;
   description?: string;
   metrics?: Metric[];
+  canopyFraction?: number;
 };
 
 type Props = {
@@ -122,7 +123,7 @@ export function LivingFieldScene({
           <Suspense fallback={<div className="lf-loading" role="status">Loading 3D farm…{map}</div>}>
             <FarmCanvas layout={layout} selected={selected} side={scenario.side} reduced={reduced}
               mode={mode === "soil" ? "soil" : "farm"} showRoots={showRoots} showMoisture={showMoisture} soilDepth={soilDepth}
-              cameraCommand={cameraCommand} onSelect={select} onUnavailable={markUnavailable} />
+              canopyFraction={scenario.canopyFraction} cameraCommand={cameraCommand} onSelect={select} onUnavailable={markUnavailable} />
           </Suspense>
         </SceneBoundary> : mode === "soil" ? <SoilSection plot={selected} scenario={scenario} /> : map}
         {canvas && mode === "soil" && <div className="lf-tools" role="group" aria-label="Soil section controls">
@@ -166,7 +167,9 @@ export function LivingFieldScene({
         <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl> : null}
       <p className="lf-note">{mode === "soil"
         ? "Soil layers, roots and moisture shading are illustrative geometry. Measured quantities stay in the indicators."
-        : "Field layout and vegetation are illustrative. Crop type follows the selected plot."}</p>
+        : scenario.canopyFraction === undefined
+          ? "Field layout and vegetation are illustrative. Crop type follows the selected plot."
+          : "Vegetation coverage follows the stored canopy fraction for the selected plot and date."}</p>
     </aside>
   </section>;
 }

@@ -243,6 +243,7 @@ class ResourceService:
         withdrawn: Decimal,
         effective: Decimal,
         provenance: dict[str, Any],
+        commit: bool = True,
     ) -> tuple[ResourceAllocation, ResourceLedger]:
         resource = await self.get_resource(farm_id, resource_id)
         branch = await self._branch(farm_id, branch_id)
@@ -349,8 +350,9 @@ class ResourceService:
                 },
             )
         )
-        await self.session.commit()
-        await self.session.refresh(ledger)
+        if commit:
+            await self.session.commit()
+            await self.session.refresh(ledger)
         return allocation, ledger
 
     async def _branch(self, farm_id: UUID, branch_id: UUID) -> DecisionBranch:

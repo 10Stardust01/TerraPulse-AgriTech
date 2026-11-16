@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Branch, Comparison, Farm, Simulation, TimelineEvent, apiClient } from "../services/apiClient";
+import { Branch, Comparison, Farm, Resource, Simulation, TimelineEvent, apiClient } from "../services/apiClient";
 import { LivingFieldScene } from "./living-field/LivingFieldScene";
 import { branchScenario, scenePath, today, useFarmPlots, useFieldState } from "./living-field/fieldState";
 import type { FieldSide } from "./living-field/LivingFieldScene";
@@ -12,6 +12,7 @@ type PlotWorkspace = { farmId: string; plotId: string; navigate: (path: string) 
 export function Observatory({ farmId, plotId, navigate }: PlotWorkspace) {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchId, setBranchId] = useState("");
+  const [useLinkedRun, setUseLinkedRun] = useState(true);
   const [date, setDate] = useState(() => new window.URLSearchParams(window.location.search).get("date") || today());
   const [reduced, setReduced] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
@@ -36,8 +37,9 @@ export function Observatory({ farmId, plotId, navigate }: PlotWorkspace) {
   const original = branch?.parentBranchId ? branches.find((item) => item.branchId === branch.parentBranchId) : branch;
   const alternative = branch?.parentBranchId ? branch : branches.find((item) => item.parentBranchId === original?.branchId && item.parentBranchId);
   const side = branch?.parentBranchId ? "alternative" : "original";
-  const originalState = useFieldState(farmId, plotId, original?.branchId || "", date);
-  const alternativeState = useFieldState(farmId, plotId, alternative?.branchId || "", date);
+  const requestedRun = useLinkedRun ? new URLSearchParams(window.location.search).get("run") || undefined : undefined;
+  const originalState = useFieldState(farmId, plotId, original?.branchId || "", date, side === "original" ? requestedRun : undefined);
+  const alternativeState = useFieldState(farmId, plotId, alternative?.branchId || "", date, side === "alternative" ? requestedRun : undefined);
   const state = side === "alternative" ? alternativeState.state : originalState.state;
   const dateQuery = "?date=" + encodeURIComponent(date);
 
@@ -45,7 +47,7 @@ export function Observatory({ farmId, plotId, navigate }: PlotWorkspace) {
     <div className="page-intro"><p className="eyebrow">Observatory</p><h2>Living Field</h2>
       <p>Explore the farm, then inspect the stored model state for a plot, branch and date.</p></div>
     <div className="toolbar">
-      <label>Branch<select aria-label="Branch" value={branchId} disabled={!branches.length} onChange={(event) => setBranchId(event.target.value)}>
+      <label>Branch<select aria-label="Branch" value={branchId} disabled={!branches.length} onChange={(event) => { setUseLinkedRun(false); setBranchId(event.target.value); }}>
         {!branches.length && <option value="">No saved branches</option>}
         {branches.map((item) => <option key={item.branchId} value={item.branchId}>
           {item.decisionType} · {item.branchId.slice(0, 8)}
@@ -57,7 +59,7 @@ export function Observatory({ farmId, plotId, navigate }: PlotWorkspace) {
     {unavailable && <p role="status">Branch feed unavailable. The illustrative field is still available.</p>}
     <LivingFieldScene plots={plots} plotId={plotId} date={date} reduced={reduced} side={side}
       onSelectPlot={(id) => navigate(scenePath(farmId, id, "observatory") + dateQuery)}
-      onChangeSide={(next) => setBranchId((next === "original" ? original : alternative)?.branchId || "")}
+      onChangeSide={(next) => { setUseLinkedRun(false); setBranchId((next === "original" ? original : alternative)?.branchId || ""); }}
       original={branchScenario("original", original, originalState)}
       alternative={alternative ? branchScenario("alternative", alternative, alternativeState) : undefined} />
     {state && <ReusableCard><h3>Model provenance</h3>
@@ -81,7 +83,8 @@ export function Timeline({ farmId, plotId, navigate }: PlotWorkspace) {
   return <PageContainer><div className="page-intro"><p className="eyebrow">Decision history</p><h2>{farm.name} timeline</h2><p>Every event is persisted. Reopening a branch never edits its record.</p></div>{error && <ErrorState label={error} />}<section className="form-panel"><h3>Save a decision</h3>{!snapshotId && <button className="secondary-button" onClick={() => navigate(`/farms/${farmId}/plots/${plotId}/environment`)}>Prepare environmental evidence</button>}<label>Environmental snapshot ID<input value={snapshotId} onChange={(e) => setSnapshotId(e.target.value)} placeholder="UUID from prepared evidence" /></label><label>Parent branch<select value={parent} onChange={(e) => setParent(e.target.value)}><option value="">Create baseline</option>{branches.map((branch) => <option key={branch.branchId} value={branch.branchId}>{branch.decisionType} · {branch.branchId.slice(0, 8)}</option>)}</select></label><label>Decision<select value={decision} onChange={(e) => setDecision(e.target.value)}><option value="planting_date">Planting date</option><option value="irrigation">Irrigation ledger</option></select></label>{decision === "irrigation" && <label>Water ledger hash<input value={ledgerHash} onChange={(event) => setLedgerHash(event.target.value)} /></label>}<label>Effective date<input type="date" value={plantingDate} onChange={(e) => setPlantingDate(e.target.value)} /></label><button className="primary-button" disabled={busy} onClick={create}>Save decision</button></section><section className="timeline">{events.length === 0 ? <EmptyState title="No timeline events" description="Create a baseline or submit a simulation to begin history." /> : events.map((event) => <article className="timeline-event" key={event.eventId}><time>{event.eventDate}</time><div><strong>{event.description}</strong><small>{event.eventType} · {event.branchId || "farm"}</small></div></article>)}</section></PageContainer>;
 }
 
-const lowerIsBetter = new Set(["waterstress", "irrigation", "wateruse", "soilwaterdepletion"]);
+const lowerIsBetter = new Set(["waterStress", "rootZoneDepletionMm", "effectiveIrrigationMm"]);
+const preferredDirection = new Set(["canopyCover", "waterStressKs", ...lowerIsBetter]);
 
 function metricRows(comparison?: Comparison) {
   const daily = comparison?.payload.result?.daily || [];
@@ -96,8 +99,9 @@ function metricRows(comparison?: Comparison) {
   return [...totals.values()].map((row) => {
     const a = row.a / row.n;
     const b = row.b / row.n;
-    const lower = lowerIsBetter.has(row.name.toLowerCase());
-    const winner = a === b ? "Same" : (lower ? b < a : b > a) ? "Alternative" : "Baseline";
+    const lower = lowerIsBetter.has(row.name);
+    const winner = !preferredDirection.has(row.name) ? undefined
+      : a === b ? "Same" : (lower ? b < a : b > a) ? "Alternative" : "Baseline";
     return { name: row.name, unit: row.unit, a, b, diff: b - a, percent: a === 0 ? null : ((b - a) / Math.abs(a)) * 100, winner, lower };
   });
 }
@@ -109,7 +113,7 @@ function readSummary(comparison?: Comparison) {
 
 function interpret(rows: ReturnType<typeof metricRows>, objective: "canopy" | "water" | "balance") {
   const cover = rows.find((row) => row.name === "canopyCover");
-  const stress = rows.find((row) => row.name === "waterStress");
+  const stress = rows.find((row) => row.name === "waterStress" || row.name === "waterStressKs");
   if (!cover && !stress) return "This comparison does not include enough outputs to choose a scenario.";
   const coverLine = cover ? (cover.winner === "Same" ? "Canopy cover is unchanged." : cover.winner + " has the higher average canopy cover.") : "Canopy cover was not returned.";
   const stressLine = stress ? (stress.winner === "Same" ? "Water stress is unchanged." : (stress.winner === "Alternative" ? "Alternative" : "Baseline") + " has the lower average water stress.") : "Water stress was not returned.";
@@ -154,9 +158,7 @@ export function DashboardLivingField({ farmId, plotId, side, onChangeSide, onSel
   </>;
 }
 
-export function FutureFold({ farmId, plotId, navigate, onOpenLivingField }: PlotWorkspace & {
-  onOpenLivingField?: (side: FieldSide) => void;
-}) {
+export function FutureFold({ farmId, plotId, navigate }: PlotWorkspace) {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [runs, setRuns] = useState<Simulation[]>([]);
   const [comparisons, setComparisons] = useState<Comparison[]>([]);
@@ -169,6 +171,8 @@ export function FutureFold({ farmId, plotId, navigate, onOpenLivingField }: Plot
   const [busy, setBusy] = useState("");
   const [objective, setObjective] = useState<"canopy" | "water" | "balance">("balance");
   const [sowingDate, setSowingDate] = useState("");
+  const [water, setWater] = useState({ resourceId: "", date: "", withdrawn: "", effective: "" });
+  const [resources, setResources] = useState<Resource[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const plots = useFarmPlots(farmId, plotId);
 
@@ -189,12 +193,22 @@ export function FutureFold({ farmId, plotId, navigate, onOpenLivingField }: Plot
       setBranches(choices);
       setRuns(simulationList.status === "fulfilled" ? simulationList.value.simulations : []);
       setComparisons(stored);
-      setA(baseline?.branchId || "");
-      setB(alternative?.branchId || "");
+      setA((current) => choices.some((branch) => branch.branchId === current) ? current : baseline?.branchId || "");
+      setB((current) => choices.some((branch) => branch.branchId === current) ? current : alternative?.branchId || "");
       setError(failures.join(" "));
     });
     return () => { current = false; };
   }, [farmId, plotId, reloadKey]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([apiClient.getFarm(farmId), apiClient.listResources(farmId)]).then(([farm, result]) => {
+      if (!active) return;
+      const assigned = farm.plots.find((plot) => plot.plotId === plotId)?.sharedResourceIds ?? [];
+      setResources(result.resources.filter((resource) => assigned.includes(resource.resourceId)));
+    }).catch(() => { if (active) setResources([]); });
+    return () => { active = false; };
+  }, [farmId, plotId]);
 
   const original = branches.find((branch) => branch.branchId === a);
   const alternative = branches.find((branch) => branch.branchId === b);
@@ -209,7 +223,7 @@ export function FutureFold({ farmId, plotId, navigate, onOpenLivingField }: Plot
   const rows = metricRows(latest);
   const summary = readSummary(latest);
   const reading = interpret(rows, objective);
-  const snapshotId = runA?.environmentalSnapshotId || runB?.environmentalSnapshotId || "";
+  const snapshotId = runA?.environmentalSnapshotId || "";
 
   const submit = async () => {
     if (!runA || !runB || a === b || busy) return;
@@ -226,20 +240,34 @@ export function FutureFold({ farmId, plotId, navigate, onOpenLivingField }: Plot
     finally { setBusy(""); }
   };
 
-  const runSowingAlternative = async () => {
-    if (!a || !snapshotId || !sowingDate || busy) return;
-    setBusy("Creating the sowing-date branch and submitting it to the simulation engine…");
+  const rainfedBaseline = Boolean(runA && runA.inputProvenance?.irrigationMode !== "irrigated");
+  const hasFallow = runA?.inputProvenance?.fallowKc != null;
+  const validWater = Number(water.effective) > 0 && Number(water.effective) <= Number(water.withdrawn);
+
+  const runAlternative = async (decision: "planting_date" | "irrigation") => {
+    const irrigation = decision === "irrigation";
+    const effectiveDate = irrigation ? water.date : sowingDate;
+    if (!runA || !rainfedBaseline || !snapshotId || !effectiveDate || busy) return;
+    if (irrigation ? (!water.resourceId || !validWater) : !hasFallow) return;
+    setBusy("Creating and simulating the alternative…");
     setError("");
     setNotice("");
     try {
-      const crop = plots.find((plot) => plot.id === plotId)?.label || "";
+      const crop = plots.find((plot) => plot.id === plotId)?.cropName || "";
       const branch = await apiClient.createBranch(farmId, plotId, {
-        plotId, environmentalSnapshotId: snapshotId, effectiveDate: sowingDate,
-        decisionType: "planting_date", decisionDiff: { plantingDate: sowingDate }, parentBranchId: a,
+        plotId, environmentalSnapshotId: snapshotId, effectiveDate, parentBranchId: a,
+        decisionType: decision,
+        decisionDiff: irrigation ? {} : { plantingDate: sowingDate },
+        irrigationPlan: irrigation ? {
+          resourceId: water.resourceId, withdrawnLitres: water.withdrawn, effectiveLitres: water.effective,
+        } : undefined,
       });
       const queued = await apiClient.submitSimulation({
         farmId, plotId, environmentalSnapshotId: snapshotId, branchId: branch.branchId,
-        irrigationMode: "rainfed", turmericMapping: crop.toLowerCase().includes("turmeric") ? "B" : undefined,
+        irrigationMode: irrigation ? "irrigated" : "rainfed",
+        resourceId: irrigation ? water.resourceId : undefined,
+        turmericMapping: runA.inputProvenance?.turmericMapping ?? (crop.toLowerCase() === "turmeric" ? "A" : undefined),
+        fallowKc: runA.inputProvenance?.fallowKc,
       });
       let run = queued as Simulation;
       for (let attempt = 0; attempt < 12 && run.status !== "completed" && run.status !== "failed"; attempt += 1) {
@@ -256,7 +284,7 @@ export function FutureFold({ farmId, plotId, navigate, onOpenLivingField }: Plot
           baselineBranchId: a, alternativeBranchId: branch.branchId,
           baselineRunId: runA.simulationRunId, alternativeRunId: run.simulationRunId,
         });
-        setNotice("Alternative sowing date was simulated and compared against the baseline.");
+        setNotice(irrigation ? "Irrigation was simulated using the branch water ledger." : "Alternative sowing date was simulated and compared against the baseline.");
         setB(branch.branchId);
         setComparisons((current) => [result, ...current]);
       }
@@ -266,7 +294,7 @@ export function FutureFold({ farmId, plotId, navigate, onOpenLivingField }: Plot
   };
 
   const saveDecision = async () => {
-    if (!latest || !snapshotId || busy) return;
+    if (!latest?.matchedInputs || !snapshotId || busy) return;
     setBusy("Saving the approved decision…");
     setError("");
     try {
@@ -286,8 +314,12 @@ export function FutureFold({ farmId, plotId, navigate, onOpenLivingField }: Plot
   };
 
   const openField = () => {
-    if (onOpenLivingField) onOpenLivingField(side);
-    else navigate(scenePath(farmId, plotId, "observatory") + "?date=" + encodeURIComponent(date));
+    const branchId = side === "alternative" ? b : a;
+    const runId = side === "alternative" ? latest?.alternativeRunId ?? runB?.simulationRunId : latest?.baselineRunId ?? runA?.simulationRunId;
+    const params = new URLSearchParams({ date });
+    if (branchId) params.set("branch", branchId);
+    if (runId) params.set("run", runId);
+    navigate(scenePath(farmId, plotId, "observatory") + "?" + params);
   };
   const diffText = (value: { diff: number; percent: number | null; unit: string }) =>
     (value.diff > 0 ? "+" : "") + value.diff.toLocaleString(undefined, { maximumFractionDigits: 2 }) + " " + value.unit
@@ -317,10 +349,28 @@ export function FutureFold({ farmId, plotId, navigate, onOpenLivingField }: Plot
         <p>{runB ? "Completed run " + runB.simulationRunId.slice(0, 8) + " · " + (runB.engine || "engine") : "No completed alternative run."}</p>
         {alternative && <pre className="fold-diff">{JSON.stringify(alternative.decisionDiff, null, 2)}</pre>}
         <label>New sowing date<input type="date" value={sowingDate} onChange={(event) => setSowingDate(event.target.value)} /></label>
-        <button className="secondary-button" type="button" disabled={!a || !snapshotId || !sowingDate || Boolean(busy)} onClick={runSowingAlternative}>Simulate this sowing date</button>
-        <p>The engine applies a sowing-date change on the same weather snapshot. An irrigation ledger is required before a new irrigation depth can be simulated.</p>
+        <button className="secondary-button" type="button" disabled={!rainfedBaseline || !snapshotId || !sowingDate || !hasFallow || Boolean(busy)} onClick={() => runAlternative("planting_date")}>Simulate this sowing date</button>
+        {runA && !hasFallow && <button className="secondary-button" type="button" onClick={() => navigate(`/farms/${farmId}/plots/${plotId}/environment`)}>Prepare a baseline with a fallow coefficient</button>}
+        <p>{runA?.inputProvenance?.irrigationMode === "irrigated"
+          ? "Choose a rainfed baseline for a sowing-date comparison. An irrigated branch needs its own water ledger."
+          : "The engine applies the sowing-date change using the same weather snapshot and crop parameters."}</p>
       </ReusableCard>
     </div>
+    <section className="form-panel">
+      <h3>Compare irrigation against the rainfed baseline</h3>
+      {!resources.length ? <p>Authorize a shared water resource for this plot in the farm workspace.</p> : <>
+        <label>Shared water resource<select value={water.resourceId} onChange={(event) => setWater({ ...water, resourceId: event.target.value })}>
+          <option value="">Choose an authorized resource</option>
+          {resources.map((resource) => <option key={resource.resourceId} value={resource.resourceId}>{resource.name} · {resource.openingVolume} L opening volume</option>)}
+        </select></label>
+        <label>Irrigation date<input type="date" value={water.date} onChange={(event) => setWater({ ...water, date: event.target.value })} /></label>
+        <label>Water withdrawn (L)<input type="number" min="0.001" step="0.001" value={water.withdrawn} onChange={(event) => setWater({ ...water, withdrawn: event.target.value })} /></label>
+        <label>Water reaching the plot (L)<input type="number" min="0.001" step="0.001" value={water.effective} onChange={(event) => setWater({ ...water, effective: event.target.value })} /></label>
+        <button className="secondary-button" type="button"
+          disabled={!rainfedBaseline || !water.resourceId || !water.date || !validWater || Boolean(busy)}
+          onClick={() => runAlternative("irrigation")}>Simulate irrigation</button>
+      </>}
+    </section>
     <div className="toolbar">
       <label>Absolute date<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
       <button className="primary-button" type="button" disabled={!runA || !runB || a === b || Boolean(busy)} onClick={submit}>{busy ? "Working…" : "Run comparison"}</button>
@@ -339,7 +389,7 @@ export function FutureFold({ farmId, plotId, navigate, onOpenLivingField }: Plot
               <i className="a" style={{ width: Math.max(4, Math.abs(row.a) / scale * 100) + "%" }} />
               <i className="b" style={{ width: Math.max(4, Math.abs(row.b) / scale * 100) + "%" }} />
             </div>
-            <p>Difference {diffText(row)}. {row.lower ? "Lower is the advantage." : "Higher is the advantage."} {row.winner}.</p>
+            <p>Difference {diffText(row)}.{row.winner ? ` ${row.winner}.` : ""}</p>
           </ReusableCard>;
         })}
       </div>
@@ -361,8 +411,8 @@ export function FutureFold({ farmId, plotId, navigate, onOpenLivingField }: Plot
       original={branchScenario("original", original, originalState)} alternative={branchScenario("alternative", alternative, alternativeState)} />
     <div className="form-actions">
       <button className="primary-button" type="button" onClick={openField}>View this future in Living Field</button>
-      <button className="secondary-button" type="button" disabled={!latest || !snapshotId || Boolean(busy)} onClick={saveDecision}>Save approved decision</button>
-      <button className="secondary-button" type="button" onClick={() => navigate(`/dashboard?tab=timeline`)}>Saved decisions</button>
+      <button className="secondary-button" type="button" disabled={!latest?.matchedInputs || !snapshotId || Boolean(busy)} onClick={saveDecision}>Save approved decision</button>
+      <button className="secondary-button" type="button" onClick={() => navigate(`/farms/${farmId}/plots/${plotId}/timeline`)}>Saved decisions</button>
     </div>
   </PageContainer>;
 }

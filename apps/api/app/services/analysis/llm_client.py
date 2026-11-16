@@ -15,6 +15,8 @@ from app.services.analysis.validator import QuantitativeClaimValidator
 from pydantic import BaseModel, ConfigDict, Field
 
 logger = logging.getLogger("terrapulse.analysis.llm_client")
+GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b"
+GROQ_ALTERNATE_MODEL = "openai/gpt-oss-20b"
 
 
 class _StructuredSection(BaseModel):
@@ -50,11 +52,7 @@ class AnalysisLlmClient:
         if self.use_groq:
             self.api_key = groq_key
             configured_model = settings.groq_model.strip()
-            self.model_name = (
-                "openai/gpt-oss-120b"
-                if configured_model in {"", "llama-3.3-70b-versatile"}
-                else configured_model
-            )
+            self.model_name = configured_model or GROQ_DEFAULT_MODEL
         else:
             self.api_key = api_key if api_key is not None else settings.gemini_api_key
             self.model_name = model_name
@@ -175,6 +173,13 @@ class AnalysisLlmClient:
         try:
             async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
                 response = await client.post(url, headers=headers, json=payload)
+                if self.use_groq and response.status_code == 404:
+                    fallback = (
+                        GROQ_ALTERNATE_MODEL if self.model_name == GROQ_DEFAULT_MODEL
+                        else GROQ_DEFAULT_MODEL
+                    )
+                    logger.info("Groq model unavailable. Retrying with %s.", fallback)
+                    response = await client.post(url, headers=headers, json={**payload, "model": fallback})
             if response.status_code != 200:
                 logger.warning("Analysis provider returned HTTP %d.", response.status_code)
                 return None

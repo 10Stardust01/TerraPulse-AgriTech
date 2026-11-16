@@ -48,7 +48,7 @@ export const apiClient = {
   getCalendar: (farmId: string) => api<{ asOfDate: string; plots: CalendarPlot[] }>(`/api/v1/agri-calendar/farms/${farmId}`),
   issueTelegramLink: (farmId: string) => api<{ telegramConnectUrl: string }>(`/api/v1/farms/${farmId}/telegram-link`, { method: "POST" }),
   getPitchAlertStatus: (farmId: string) => api<{ available: boolean; connected?: boolean; cooldownSeconds?: number }>(`/api/v1/farms/${farmId}/pitch-alert`),
-  sendPitchAlert: (farmId: string, requestId: string) => api<{ sent: boolean; receiptId: string; telegramMessageId?: number }>(`/api/v1/farms/${farmId}/pitch-alert`, { method: "POST", body: JSON.stringify({ requestId }) }),
+  sendPitchAlert: (farmId: string, requestId: string) => api<{ sent: boolean; receiptId: string; telegramMessageId?: number }>(`/api/v1/farms/${farmId}/pitch-alert`, { method: "POST", body: JSON.stringify({ requestId, useForecast: true }) }),
   getFarm: (id: string) => api<Farm>(`/api/v1/farms/${id}`),
   createFarm: (value: unknown) => api<Farm>("/api/v1/farms", { method: "POST", body: JSON.stringify(value) }),
   createPlot: (farmId: string, value: unknown) => api<Plot>(`/api/v1/farms/${farmId}/plots`, { method: "POST", body: JSON.stringify(value) }),
@@ -67,7 +67,11 @@ export const apiClient = {
   listBranches: (farmId: string, plotId: string) => api<{ branches: Branch[] }>(`/api/v1/farms/${farmId}/plots/${plotId}/branches`),
   createBranch: (farmId: string, plotId: string, value: unknown) => api<Branch>(`/api/v1/farms/${farmId}/plots/${plotId}/branches`, { method: "POST", body: JSON.stringify(value) }),
   getTimeline: (farmId: string, plotId: string) => api<{ events: TimelineEvent[] }>(`/api/v1/farms/${farmId}/plots/${plotId}/timeline`),
-  getScientificState: (farmId: string, plotId: string, branchId: string, date: string) => api<ScientificState>(`/api/v1/farms/${farmId}/plots/${plotId}/scientific-states?branch_id=${branchId}&state_date=${date}`),
+  getScientificState: (farmId: string, plotId: string, branchId: string, date: string, runId?: string) => {
+    const params = new URLSearchParams({ branch_id: branchId, state_date: date });
+    if (runId) params.set("run_id", runId);
+    return api<ScientificState>(`/api/v1/farms/${farmId}/plots/${plotId}/scientific-states?${params}`);
+  },
   listComparisons: (farmId: string, plotId: string) => api<{ comparisons: Comparison[] }>(`/api/v1/farms/${farmId}/plots/${plotId}/comparisons`),
   createComparison: (farmId: string, plotId: string, value: unknown) => api<Comparison>(`/api/v1/farms/${farmId}/plots/${plotId}/comparisons`, { method: "POST", body: JSON.stringify(value) }),
   interactCrop: (payload: { query: string; language: "en" | "kn" | "hi" }) =>
@@ -140,7 +144,7 @@ export type Weather = { date: string; temperatureMinC: Measurement; temperatureM
 export type Soil = { depthCm: Measurement; texture?: string; fieldCapacity: Measurement; wiltingPoint: Measurement; bulkDensity?: Measurement };
 export type Measurement = { value?: number; unit: string; availability: { status: string; reason?: string } };
 export type Capability = { selectedEngine: string; engineVersion: string; supportedOutputs: string[]; knownLimitations: string[]; parameterVersions?: string[] };
-export type Simulation = { simulationRunId: string; farmId: string; plotId: string; branchId: string; status: string; engine?: string; engineVersion?: string; parameterVersion?: string; environmentalSnapshotId?: string; weatherMemberId?: string; requestedAt?: string; completedAt?: string; warnings?: string[]; errorCode?: string; errorMessage?: string; states?: Record<string, unknown>[]; scienceEnvelope?: Record<string, unknown> };
+export type Simulation = { simulationRunId: string; farmId: string; plotId: string; branchId: string; status: string; engine?: string; engineVersion?: string; parameterVersion?: string; environmentalSnapshotId?: string; weatherMemberId?: string; requestedAt?: string; completedAt?: string; warnings?: string[]; errorCode?: string; errorMessage?: string; states?: Record<string, unknown>[]; scienceEnvelope?: Record<string, unknown>; inputProvenance?: { irrigationMode?: string; resourceId?: string; turmericMapping?: string; fallowKc?: number } };
 export type Branch = { branchId: string; farmId: string; plotId: string; parentBranchId?: string; baseSnapshotHash: string; effectiveDate: string; decisionType: string; decisionDiff: Record<string, unknown>; modelVersion: string; weatherMemberId?: string; inputHashes: string[]; createdAt?: string };
 export type TimelineEvent = { eventId: string; eventType: string; eventDate: string; branchId?: string; description: string; payload: Record<string, unknown>; createdAt?: string };
 export type ScientificState = { farmId: string; plotId: string; branchId: string; simulationRunId: string; date: string; availability: string; state: Record<string, unknown>; provenance: { engine?: string; engineVersion?: string; parameterVersion?: string; environmentalSnapshotId?: string; inputHash: string; weatherRealizationId?: string; weatherMemberId?: string; warnings: string[]; visualInterpolation: { allowed: boolean; scientificValuesMutated: boolean; label: string } } };

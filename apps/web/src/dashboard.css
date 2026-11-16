@@ -206,6 +206,8 @@
 }
 
 .tab-pane {
+  width: min(100%, 92rem);
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   gap: 1.8rem;

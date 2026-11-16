@@ -34,7 +34,7 @@ export function useFieldState(farmId: string, plotId: string, branchId: string, 
   useEffect(() => {
     if (!branchId || !date) return;
     let current = true;
-    apiClient.getScientificState(farmId, plotId, branchId, date).then((state) => {
+    apiClient.getScientificState(farmId, plotId, branchId, date, runId).then((state) => {
       if (!current) return;
       const matches = state.farmId === farmId && state.plotId === plotId && state.branchId === branchId
         && state.date === date && (!runId || state.simulationRunId === runId);
@@ -56,7 +56,8 @@ export function useFarmPlots(farmId: string, plotId: string) {
       if (!current || farm.farmId !== farmId) return;
       setResult({ farmId, plots: farm.plots.map((plot, index) => ({
         id: plot.plotId,
-        label: (plot.cropCanonicalName || "Plot") + " · " + (index + 1),
+        cropName: plot.cropCanonicalName || "",
+        label: plot.management?.plotName || (plot.cropCanonicalName || "Plot") + " · " + (index + 1),
       })) });
     }).catch(() => { if (current) setResult({ farmId, plots: [] }); });
     return () => { current = false; };
@@ -77,7 +78,11 @@ export function branchScenario(
   const description = request.pending ? "Loading the stored result for this date…"
     : state ? "Stored model state · " + [state.provenance.engine, state.provenance.engineVersion].filter(Boolean).join(" ")
     : "No matching model result for this date. Explore the illustrative field.";
-  return { side, label, description, metrics: state ? scientificMetrics(state) : undefined };
+  const canopy = state?.state.canopyCover as Measurement | undefined;
+  const value = canopy?.value;
+  const canopyFraction = state?.availability === "available" && canopy?.availability?.status === "available"
+    && canopy.unit === "fraction" && typeof value === "number" && value >= 0 && value <= 1 ? value : undefined;
+  return { side, label, description, canopyFraction, metrics: state ? scientificMetrics(state) : undefined };
 }
 
 export function ExampleField() {

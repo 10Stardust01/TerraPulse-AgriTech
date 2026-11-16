@@ -36,6 +36,7 @@ async def create_branch(
             decision_type=payload.decision_type,
             decision_diff=payload.decision_diff,
             parent_branch_id=payload.parent_branch_id,
+            irrigation_plan=payload.irrigation_plan,
         )
     except ValueError as exc:
         raise _failure(exc) from exc

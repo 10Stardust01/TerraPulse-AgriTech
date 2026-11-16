@@ -96,7 +96,7 @@ class TelegramWebhookUpdate(Base):
 
 
 class PitchAlertSend(Base):
-    """Logged scenario messages, distinct from real evidence-backed advisories."""
+    """Receipts for manually requested Telegram messages."""
     __tablename__ = "telegram_pitch_sends"
     __table_args__ = (
         UniqueConstraint("farm_id", "request_id", name="uq_pitch_farm_request"),

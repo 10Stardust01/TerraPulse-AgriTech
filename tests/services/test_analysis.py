@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 from app.contracts import (
     Availability,
@@ -463,7 +464,7 @@ async def test_llm_client_fallback_on_hallucinated_number(in_memory_onboarding, 
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("provider", ["gemini", "groq"])
+@pytest.mark.parametrize("provider", ["gemini", "groq", "groq-404"])
 async def test_llm_accepts_only_structured_claims_with_exact_sources(
     in_memory_onboarding, crop_resolver, environmental_service, seeded_farm_and_plot, provider
 ):
@@ -501,7 +502,7 @@ async def test_llm_accepts_only_structured_claims_with_exact_sources(
     }
     mock_resp = AsyncMock()
     mock_resp.status_code = 200
-    if provider == "groq":
+    if provider.startswith("groq"):
         mock_resp.json = lambda: {"choices": [{"message": {"content": json.dumps(response_data)}}]}
         client = AnalysisLlmClient(groq_api_key="mock-api-key")
     else:
@@ -511,15 +512,21 @@ async def test_llm_accepts_only_structured_claims_with_exact_sources(
         client = AnalysisLlmClient(api_key="mock-api-key")
 
     with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_resp) as post:
+        if provider == "groq-404":
+            post.side_effect = [httpx.Response(404), mock_resp]
         result = await client.generate_explanation(bundle, "Explain the plot area.")
     assert result is not None
     assert result[2][0].source_id == claim["sourceId"]
-    if provider == "groq":
+    if provider.startswith("groq"):
         args, kwargs = post.call_args
         assert args == ("https://api.groq.com/openai/v1/chat/completions",)
         assert kwargs["headers"]["Authorization"] == "Bearer mock-api-key"
         assert kwargs["json"]["response_format"] == {"type": "json_object"}
         assert "mock-api-key" not in json.dumps(kwargs["json"])
+        if provider == "groq-404":
+            assert post.await_count == 2
+            assert post.await_args_list[0].kwargs["json"]["model"] == client.model_name
+            assert post.await_args_list[1].kwargs["json"]["model"] != client.model_name
 
     response_data["sections"][0]["claims"][0]["sourceId"] = "wrong-source"
     with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_resp):

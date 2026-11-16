@@ -48,9 +48,16 @@ export function AgriculturalDashboard({
   // Section States
   const [plotChoice, setSelectedPlotId] = useState("");
   const selectedPlotId = (farm?.plots.find((plot) => plot.plotId === plotChoice) ?? farm?.plots[0])?.plotId ?? "";
-  const [notifications, setNotifications] = useState<any[]>([]);
-  const [telegramStatus, setTelegramStatus] = useState<any>(null);
-  const [deliveries, setDeliveries] = useState<any[]>([]);
+  const [alertData, setAlertData] = useState<{
+    farmId: string;
+    notifications: Awaited<ReturnType<typeof apiClient.listNotifications>>["notifications"];
+    telegramStatus?: Awaited<ReturnType<typeof apiClient.getTelegramStatus>>;
+    deliveries: Awaited<ReturnType<typeof apiClient.getDeliveries>>["deliveries"];
+  }>();
+  const activeAlerts = alertData?.farmId === selectedFarmId ? alertData : undefined;
+  const notifications = activeAlerts?.notifications ?? [];
+  const telegramStatus = activeAlerts?.telegramStatus;
+  const deliveries = activeAlerts?.deliveries ?? [];
 
   // Crop Lens State
   const [cropQuery, setCropQuery] = useState("Turmeric");
@@ -77,15 +84,19 @@ export function AgriculturalDashboard({
   useEffect(() => {
     if (!selectedFarmId) return;
     let active = true;
-    apiClient.listNotifications(selectedFarmId)
-      .then(({ notifications }) => { if (active) setNotifications(notifications); })
-      .catch(() => {});
-    apiClient.getTelegramStatus(selectedFarmId)
-      .then((status) => { if (active) setTelegramStatus(status); })
-      .catch(() => {});
-    apiClient.getDeliveries(selectedFarmId)
-      .then(({ deliveries }) => { if (active) setDeliveries(deliveries); })
-      .catch(() => {});
+    Promise.allSettled([
+      apiClient.listNotifications(selectedFarmId),
+      apiClient.getTelegramStatus(selectedFarmId),
+      apiClient.getDeliveries(selectedFarmId),
+    ]).then(([feed, telegram, history]) => {
+      if (!active) return;
+      setAlertData({
+        farmId: selectedFarmId,
+        notifications: feed.status === "fulfilled" ? feed.value.notifications : [],
+        telegramStatus: telegram.status === "fulfilled" ? telegram.value : undefined,
+        deliveries: history.status === "fulfilled" ? history.value.deliveries : [],
+      });
+    });
     return () => { active = false; };
   }, [selectedFarmId]);
 
@@ -146,7 +157,7 @@ export function AgriculturalDashboard({
               {!farm && <option value="">Choose a saved farm</option>}
               {allFarms?.map((f) => (
                   <option key={f.farmId} value={f.farmId}>
-                    {f.name} ({f.location.latitude.toFixed(2)}°N, {f.location.longitude.toFixed(2)}°E)
+                    {f.name} · {f.plots.map((plot) => plot.cropCanonicalName).filter(Boolean).slice(0, 2).join(", ") || "No crop"} · {f.farmId.slice(0, 8)}
                   </option>
                 ))}
             </select>
@@ -407,7 +418,7 @@ export function AgriculturalDashboard({
                   <span className="kpi-sub">{(totalFarmAreaM2 / 10000).toFixed(2)} ha</span>
                 </div>
               </div>
-              <PitchAlertControl farmId={selectedFarmId} />
+              <PitchAlertControl key={selectedFarmId} farmId={selectedFarmId} plotId={selectedPlotId || undefined} timezone={farm.timezone} />
 
               {/* Plots Overview Grid */}
               <h3 className="section-title">Farm Plots & Crop Development</h3>
@@ -460,7 +471,7 @@ export function AgriculturalDashboard({
                       <div className="alert-meta">
                         <span className="alert-cat-tag">{alert.category}</span>
                         <span className="alert-date">{alert.eventDate}</span>
-                        <span className="alert-status-tag">{alert.delivery?.status || "delivered"}</span>
+                        <span className="alert-status-tag">{alert.delivery?.status?.replaceAll("_", " ") || "In app"}</span>
                       </div>
                       <div className="alert-text">
                         <strong>{alert.payload?.title || alert.kind}</strong>
@@ -715,8 +726,7 @@ export function AgriculturalDashboard({
                   onChangeSide={setFoldSide} onSelectPlot={setSelectedPlotId} />
               </div>}
               {selectedPlotId && currentTab === "future-fold" && <FutureFold key={selectedPlotId}
-                farmId={selectedFarmId} plotId={selectedPlotId} navigate={navigate}
-                onOpenLivingField={(side) => { setFoldSide(side); setCurrentTab("living-field"); }} />}
+                farmId={selectedFarmId} plotId={selectedPlotId} navigate={navigate} />}
               {selectedPlotId && currentTab === "timeline" && <Timeline key={selectedPlotId} farmId={selectedFarmId} plotId={selectedPlotId} navigate={navigate} />}
             </div>
           )}
@@ -732,7 +742,7 @@ export function AgriculturalDashboard({
                   </p>
                 </div>
               </div>
-              <PitchAlertControl farmId={selectedFarmId} />
+              <PitchAlertControl key={selectedFarmId} farmId={selectedFarmId} plotId={selectedPlotId || undefined} timezone={farm.timezone} />
 
               {/* Telegram Connection Widget */}
               <div className="telegram-widget-card">
@@ -742,7 +752,7 @@ export function AgriculturalDashboard({
                   <p>
                     Status:{" "}
                     <strong className="text-good">
-                      {telegramStatus?.connected ? "Connected & Active" : "Ready to Link"}
+                      {!activeAlerts ? "Checking connection…" : !telegramStatus ? "Status unavailable" : telegramStatus.connected ? "Connected" : "Disconnected"}
                     </strong>{" "}
                    {telegramStatus?.botUsername && <> · Bot: <strong>@{telegramStatus.botUsername}</strong></>}
                   </p>
@@ -788,8 +798,8 @@ export function AgriculturalDashboard({
                             <p className="table-sub">{n.payload?.suggestedAction || n.payload?.evidence}</p>
                           </td>
                           <td>
-                            <span className="status-badge delivered">
-                              {n.delivery?.status || "delivered"}
+                            <span className={`status-badge ${n.delivery?.status === "sent" && n.delivery.telegramMessageId != null ? "delivered" : ""}`}>
+                              {n.delivery?.status?.replaceAll("_", " ") || "In app"}
                             </span>
                           </td>
                           <td>{n.delivery?.channel || "In-App"}</td>
@@ -798,7 +808,7 @@ export function AgriculturalDashboard({
                       {notifications.length === 0 && (
                         <tr>
                           <td colSpan={6} className="text-center">
-                            No alerts found. Click 'Trigger Real-Time Weather Push' to test!
+                            No alerts recorded for this farm.
                           </td>
                         </tr>
                       )}

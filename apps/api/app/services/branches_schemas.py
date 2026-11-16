@@ -1,8 +1,15 @@
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+
+
+class IrrigationPlan(BaseModel):
+    resource_id: UUID = Field(alias="resourceId")
+    withdrawn_litres: Decimal = Field(alias="withdrawnLitres", gt=0, max_digits=12, decimal_places=3)
+    effective_litres: Decimal = Field(alias="effectiveLitres", gt=0, max_digits=12, decimal_places=3)
 
 
 class BranchCreateRequest(BaseModel):
@@ -12,6 +19,7 @@ class BranchCreateRequest(BaseModel):
     decision_type: str = Field(default="baseline", alias="decisionType")
     decision_diff: dict[str, Any] = Field(default_factory=dict, alias="decisionDiff")
     parent_branch_id: UUID | None = Field(default=None, alias="parentBranchId")
+    irrigation_plan: IrrigationPlan | None = Field(default=None, alias="irrigationPlan")
     model_config = ConfigDict(populate_by_name=True)
 
 

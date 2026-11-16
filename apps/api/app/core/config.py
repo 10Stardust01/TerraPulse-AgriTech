@@ -18,7 +18,7 @@ class Settings(BaseSettings):
         return self.database_url
     open_meteo_forecast_url: str = "https://api.open-meteo.com/v1/forecast"
     open_meteo_ensemble_url: str = "https://ensemble-api.open-meteo.com/v1/ensemble"
-    open_meteo_timeout_seconds: float = 10.0
+    open_meteo_timeout_seconds: float = 20.0
     soilgrids_api_url: str = "https://rest.isric.org/soilgrids/v2.0/properties/query"
     soilgrids_wcs_url: str = "https://maps.isric.org/mapserv"
     soilgrids_timeout_seconds: float = 10.0

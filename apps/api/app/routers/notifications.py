@@ -58,8 +58,8 @@ async def list_farm_notifications(
                 "payload": alert.payload,
                 "createdAt": alert.created_at.isoformat() if alert.created_at else None,
                 "delivery": {
-                    "status": deliv.status if deliv else "delivered_in_app",
-                    "attempts": deliv.attempts if deliv else 1,
+                    "status": deliv.status if deliv else "in_app",
+                    "attempts": deliv.attempts if deliv else 0,
                     "channel": "Telegram & In-App" if deliv else "In-App",
                     "telegramMessageId": deliv.telegram_message_id if deliv else None,
                     "updatedAt": deliv.updated_at.isoformat() if deliv and deliv.updated_at else None,

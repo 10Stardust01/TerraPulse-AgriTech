@@ -1,11 +1,14 @@
 """Targeted regression checks: no invented warnings in the normal alert path."""
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 
 from app.services.farmer_alerts.pitch_message import rainfall_watch_message
-from app.routers.pitch_alerts import _authorized_pitch_farm, COOLDOWN_SECONDS, MAX_SENDS_PER_DAY
+from app.routers.pitch_alerts import _authorized_pitch_farm, _forecast_message, COOLDOWN_SECONDS, MAX_SENDS_PER_DAY
 from app.services.farmer_alerts.evidence_refresh import refresh_subscribed_evidence
 
 
@@ -42,6 +45,41 @@ def test_farm_allowlist_and_expiration(monkeypatch):
     assert _authorized_pitch_farm(uuid4()) is False
     monkeypatch.setenv("TERRAPULSE_PITCH_EXPIRES_AT", (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat())
     assert _authorized_pitch_farm(farm) is False
+
+
+@pytest.mark.parametrize("mode", ["eligible", "stale", "ensemble", "no-rain", "no-provenance"])
+@pytest.mark.asyncio
+async def test_manual_forecast_uses_only_recent_deterministic_evidence(mode):
+    now = datetime(2026, 11, 16, 12, tzinfo=timezone.utc)
+    farm = SimpleNamespace(id=uuid4(), timezone="Asia/Kolkata")
+    plot = SimpleNamespace(id=uuid4())
+    source_time = now - timedelta(hours=25 if mode == "stale" else 1)
+    c1 = {
+        "farmId": str(farm.id),
+        "simulationPeriod": {"endDate": "2026-11-18"},
+        "availability": {"status": "missing"},
+        "dataSourceIds": ["open-meteo:forecast"],
+        "provenance": [] if mode == "no-provenance" else [{
+            "sourceId": "open-meteo:forecast", "retrievedAt": source_time.isoformat(),
+        }],
+        "dailyWeather": [{
+            "date": "2026-11-17",
+            "ensembleMemberId": "member-01" if mode == "ensemble" else None,
+            "rainfallMm": {"value": 3 if mode == "no-rain" else 24,
+                           "unit": "mm", "availability": {"status": "available"}},
+        }],
+    }
+    snapshot = SimpleNamespace(payload={"c1Input": c1})
+    session = SimpleNamespace(execute=AsyncMock(return_value=[
+        (snapshot, plot, SimpleNamespace(canonical_name="Okra")),
+    ]))
+    if mode == "eligible":
+        message = await _forecast_message(session, farm, now, "en")
+        assert "24.0 mm" in message and "Open-Meteo forecast" in message
+    else:
+        with pytest.raises(HTTPException) as error:
+            await _forecast_message(session, farm, now, "en")
+        assert error.value.status_code == 409
 
 
 def test_tight_send_caps():

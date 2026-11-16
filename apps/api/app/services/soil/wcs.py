@@ -52,7 +52,11 @@ def sample_geotiff(content: bytes, latitude: float, longitude: float) -> int | N
                 raise ValueError("coordinate outside raster")
             value = raster.getpixel((col, row))
             nodata = tags.get(42113)
-            return None if nodata is not None and value == float(nodata) else value
+            if isinstance(nodata, bytes):
+                nodata = nodata.decode("ascii")
+            if isinstance(nodata, str):
+                nodata = nodata.strip("\x00 \t\r\n")
+            return None if nodata not in (None, "") and value == float(nodata) else value
     except (OSError, ValueError, TypeError, KeyError, OverflowError, SyntaxError, Image.DecompressionBombError) as exc:
         raise SoilResponseMalformedError("Invalid SoilGrids WCS GeoTIFF.") from exc
 

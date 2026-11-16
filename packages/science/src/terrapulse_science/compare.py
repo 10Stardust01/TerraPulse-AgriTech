@@ -12,7 +12,7 @@ SUPPORTED_DAILY={
     "waterStressKs": "fraction",
 }
 
-def compare_runs(a:dict,b:dict,*,fork_date:str|None=None) -> dict:
+def compare_runs(a:dict,b:dict,*,fork_date:str|None=None, allow_irrigation_fork:bool=False) -> dict:
     if a.get("runId")==b.get("runId") or a.get("branchId")==b.get("branchId"):
         fail("NOT_INDEPENDENT", "comparison requires two separately executed branch runs")
     if a.get("status")!="completed" or b.get("status")!="completed":
@@ -41,7 +41,12 @@ def compare_runs(a:dict,b:dict,*,fork_date:str|None=None) -> dict:
         if ca.get(k)!=cb.get(k):reasons.append(f"crop.{k} differs")
     if a.get("capability") != b.get("capability"):
         reasons.append("capability provenance differs")
-    if a.get("irrigationSource") != b.get("irrigationSource"):
+    valid_irrigation_fork = (
+        allow_irrigation_fork and fork is not None
+        and a.get("irrigationSource") == "explicit-fixture" and b.get("irrigationSource") == "c8-ledger"
+        and a.get("plantingDate") == b.get("plantingDate")
+    )
+    if a.get("irrigationSource") != b.get("irrigationSource") and not valid_irrigation_fork:
         reasons.append("irrigationSource differs")
     if fork is not None:
         def prior_irrigation(run):
@@ -73,6 +78,11 @@ def compare_runs(a:dict,b:dict,*,fork_date:str|None=None) -> dict:
             vx,vy=mx["value"],my["value"]
             if vx is None or vy is None:continue
             metrics.append({"name":metric,"unit":unit,"branchA":vx,"branchB":vy,
+                            "differenceBMinusA":vy-vx})
+        if valid_irrigation_fork:
+            vx = x["v01C3"]["effectiveIrrigationMm"]
+            vy = y["v01C3"]["effectiveIrrigationMm"]
+            metrics.append({"name":"effectiveIrrigationMm","unit":"mm","branchA":vx,"branchB":vy,
                             "differenceBMinusA":vy-vx})
         if metrics:
             comparisons.append({"date":day,"metrics":metrics})

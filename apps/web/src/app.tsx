@@ -597,7 +597,7 @@ function FarmDetail({ farmId, navigate }: { farmId: string; navigate: (path: str
     <button className="secondary-button" onClick={() => navigate(`/saved-decisions/${farmId}`)}>Saved Decisions</button>
     <button className="secondary-button" onClick={() => navigate(`/advisory/${farmId}`)}>Advisory</button>
     <button className="secondary-button" onClick={connect}>Set up Telegram</button>
-    </div>{telegramError && <ErrorState label={telegramError} />}<TelegramConnect url={telegramUrl} /></section><PitchAlertControl farmId={farmId} /><ResourcePanel farm={farm} /></PageContainer>;
+    </div>{telegramError && <ErrorState label={telegramError} />}<TelegramConnect url={telegramUrl} /></section><PitchAlertControl farmId={farmId} plotId={farm.plots[0]?.plotId} timezone={farm.timezone} /><ResourcePanel farm={farm} /></PageContainer>;
 }
 
 function Evidence({ farmId, plotId, navigate }: { farmId: string; plotId: string; navigate: (path: string) => void }) {
@@ -605,6 +605,7 @@ function Evidence({ farmId, plotId, navigate }: { farmId: string; plotId: string
   const [environment, setEnvironment] = useState<Environment>();
   const [error, setError] = useState("");
   const [mapping, setMapping] = useState("");
+  const [fallowKc, setFallowKc] = useState("0.20");
   const [pending, setPending] = useState<"save" | "prepare" | "run">();
   const [editing, setEditing] = useState(false);
   const [plantingDate, setPlantingDate] = useState("");
@@ -660,13 +661,14 @@ function Evidence({ farmId, plotId, navigate }: { farmId: string; plotId: string
     finally { setPending(undefined); }
   };
   const run = async () => {
-    if (!environment || !canRun || pending || (turmeric && !mapping)) return;
+    if (!environment || !canRun || pending || (turmeric && !mapping) || (engine === "FAO-56" && !fallowKc)) return;
     setPending("run");
     setError("");
     try {
       const result = await apiClient.submitSimulation({
         farmId, plotId, environmentalSnapshotId: environment.environmentalSnapshotId,
         irrigationMode: "rainfed", turmericMapping: turmeric ? mapping : undefined,
+        fallowKc: engine === "FAO-56" ? Number(fallowKc) : undefined,
       });
       navigate(`${plotPath}/results/${result.simulationRunId}`);
     } catch (e) { setError(message(e)); }
@@ -744,7 +746,11 @@ function Evidence({ farmId, plotId, navigate }: { farmId: string; plotId: string
               <option value="A">A — early season</option><option value="B">B — middle season</option><option value="C">C — late season</option>
             </select>
           </label>}
-          <button className="primary-button" disabled={editing || Boolean(pending) || (turmeric && !mapping)} onClick={run}>
+          {engine === "FAO-56" && <label className="mapping-select">Fallow coefficient (Kc)
+            <input type="number" min="0" step="0.01" value={fallowKc} onChange={(event) => setFallowKc(event.target.value)} />
+            <small>0.20 is a dry bare-soil assumption for days outside the crop season. Adjust for the scenario.</small>
+          </label>}
+          <button className="primary-button" disabled={editing || Boolean(pending) || (turmeric && !mapping) || (engine === "FAO-56" && !fallowKc)} onClick={run}>
             {pending === "run" ? "Submitting…" : "Run Simulation"}
           </button>
         </div>}
@@ -863,6 +869,7 @@ export function App() {
     "/future-fold": "future-fold",
     "/living-field": "living-field",
     "/saved-decisions": "timeline",
+    "/alerts": "notifications",
     "/timeline": "timeline",
   };
 

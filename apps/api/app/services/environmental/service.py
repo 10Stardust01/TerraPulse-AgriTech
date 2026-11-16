@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections import OrderedDict
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
@@ -572,49 +573,34 @@ class EnvironmentalInputService:
                 return result_copy
             del self._cache[cache_key]
 
-        # Fetch weather
-        weather_result: WeatherResult | None = None
-        weather_fetch_error: str | None = None
-        include_ensemble = bool(
-            request.weather_member_id is not None or request.include_ensemble is True
-        )
-
-        try:
-            weather_result = await self.weather_adapter.fetch_weather(
+        include_ensemble = request.weather_member_id is not None or request.include_ensemble is True
+        weather_result, soil_result = await asyncio.gather(
+            self.weather_adapter.fetch_weather(
                 latitude=request.location.latitude,
                 longitude=request.location.longitude,
                 timezone=request.timezone,
                 start_date=request.simulation_period.start_date,
                 end_date=request.simulation_period.end_date,
                 include_ensemble=include_ensemble,
-            )
-        except (
-            WeatherAdapterError,
-            WeatherNetworkError,
-            WeatherProviderError,
-            WeatherResponseMalformedError,
-            WeatherTimeoutError,
-        ) as exc:
-            weather_fetch_error = f"Weather data retrieval failed: {exc}"
-
-        # Fetch soil
-        soil_result: SoilResult | None = None
-        soil_fetch_error: str | None = None
-
-        try:
-            soil_result = await self.soil_adapter.fetch_soil(
+            ),
+            self.soil_adapter.fetch_soil(
                 latitude=request.location.latitude,
                 longitude=request.location.longitude,
                 target_depth_cm=effective_target_depth_cm,
-            )
-        except (
-            SoilAdapterError,
-            SoilNetworkError,
-            SoilProviderError,
-            SoilResponseMalformedError,
-            SoilTimeoutError,
-        ) as exc:
-            soil_fetch_error = f"Soil data retrieval failed: {exc}"
+            ),
+            return_exceptions=True,
+        )
+        weather_fetch_error = soil_fetch_error = None
+        if isinstance(weather_result, WeatherAdapterError):
+            weather_fetch_error = f"Weather data retrieval failed: {weather_result}"
+            weather_result = None
+        elif isinstance(weather_result, BaseException):
+            raise weather_result
+        if isinstance(soil_result, SoilAdapterError):
+            soil_fetch_error = f"Soil data retrieval failed: {soil_result}"
+            soil_result = None
+        elif isinstance(soil_result, BaseException):
+            raise soil_result
 
         result = self._build_single_result(
             request=request,

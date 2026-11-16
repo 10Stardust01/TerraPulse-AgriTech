@@ -136,8 +136,17 @@ class SimulationService:
                 raise ValueError("INVALID_BRANCH")
             if branch.base_snapshot_hash != snapshot.input_hash:
                 raise ValueError("BRANCH_SNAPSHOT_MISMATCH")
-            if branch.decision_type == "planting_date":
-                planting_date = date.fromisoformat(branch.decision_diff["plantingDate"])
+            snapshot_planting = (snapshot.payload.get("planting") or {}).get("date")
+            if snapshot_planting:
+                planting_date = date.fromisoformat(snapshot_planting)
+            while branch is not None:
+                if branch.decision_type == "planting_date":
+                    planting_date = date.fromisoformat(branch.decision_diff["plantingDate"])
+                    break
+                branch = (
+                    await self.session.get(DecisionBranch, branch.parent_branch_id)
+                    if branch.parent_branch_id else None
+                )
         await self.session.flush()
         if payload.irrigation_mode == "irrigated":
             resource_service = ResourceService(self.session)
