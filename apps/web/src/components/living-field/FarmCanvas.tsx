@@ -37,6 +37,7 @@ type Props = {
   showMoisture: boolean;
   soilDepth: number;
   canopyFraction?: number;
+  illustrative?: boolean;
   cameraCommand: { view: CameraView; revision: number };
   onSelect: (id: string) => void;
   onUnavailable: () => void;
@@ -755,7 +756,7 @@ function paint(mesh: InstancedMesh | null, index: number, object: Object3D, colo
 }
 
 function CropPlot({
-  plot, active, side, reduced, cutaway, canopyFraction, onSelect,
+  plot, active, side, reduced, cutaway, canopyFraction, illustrative = false, onSelect,
 }: {
   plot: FieldLayout;
   active: boolean;
@@ -763,9 +764,11 @@ function CropPlot({
   reduced: boolean;
   cutaway: boolean;
   canopyFraction?: number;
+  illustrative?: boolean;
   onSelect: Props["onSelect"];
 }) {
   const kind = cropKind(plot.cropName ?? plot.label);
+  const colorSide = illustrative ? side : "original";
   const spec = cropSpec(kind, reduced);
   const count = spec.rows * spec.along;
   const vigor = canopyFraction === undefined ? 1 : Math.sqrt(canopyFraction);
@@ -802,14 +805,14 @@ function CropPlot({
         object.scale.set(height === 0 ? 0 : bush, height === 0 ? 0 : height, height === 0 ? 0 : bush);
         object.updateMatrix();
         if (kind === "wheat") {
-          stalkColor.set("#c6a84e").lerp(new Color("#6f8a38"), side === "alternative" ? 0.05 : 0.32).multiplyScalar(0.88 + hash(seed + 8) * 0.28);
-          headColor.set(side === "alternative" ? "#f3d56e" : "#e0c15a").multiplyScalar(0.92 + hash(seed + 9) * 0.2);
+          stalkColor.set("#c6a84e").lerp(new Color("#6f8a38"), colorSide === "alternative" ? 0.05 : 0.32).multiplyScalar(0.88 + hash(seed + 8) * 0.28);
+          headColor.set(colorSide === "alternative" ? "#f3d56e" : "#e0c15a").multiplyScalar(0.92 + hash(seed + 9) * 0.2);
         } else if (kind === "millet") {
           stalkColor.set("#6f8f3a").multiplyScalar(0.85 + hash(seed + 8) * 0.3);
           headColor.set("#9aaa55").multiplyScalar(0.9 + hash(seed + 9) * 0.2);
         } else if (kind === "turmeric") {
           stalkColor.set("#2f8a45").lerp(new Color("#145c30"), hash(seed + 7)).multiplyScalar(0.9 + hash(seed) * 0.25);
-          if (side === "original") stalkColor.lerp(new Color("#a8a05a"), 0.18);
+          if (colorSide === "original") stalkColor.lerp(new Color("#a8a05a"), 0.18);
           headColor.copy(stalkColor);
         } else if (kind === "okra") {
           stalkColor.set("#498343").lerp(new Color("#285535"), hash(seed + 7));
@@ -818,7 +821,7 @@ function CropPlot({
           stalkColor.set("#5c4634");
           headColor.set(hash(seed) > 0.5 ? "#3d7344" : "#4e8a46");
         } else {
-          stalkColor.set("#2f7a34").lerp(new Color("#d2c36a"), side === "alternative" ? 0.02 : 0.12).multiplyScalar(0.86 + hash(seed + 8) * 0.28);
+          stalkColor.set("#2f7a34").lerp(new Color("#d2c36a"), colorSide === "alternative" ? 0.02 : 0.12).multiplyScalar(0.86 + hash(seed + 8) * 0.28);
           headColor.set("#e6d48a").multiplyScalar(0.9 + hash(seed + 9) * 0.2);
         }
         paint(stalk.current, cursor, object, color.copy(stalkColor));
@@ -850,7 +853,7 @@ function CropPlot({
     }
   }, [count, cutaway, kind, plot.index, side, spec.along, spec.alongGap, spec.rowGap, spec.rows, vigor]);
 
-  const soil = side === "alternative" ? "#4a3424" : "#6b5138";
+  const soil = colorSide === "alternative" ? "#4a3424" : "#6b5138";
   const tint = active ? sideColors[side] : "#c8b48a";
   const select = (event: { delta: number; stopPropagation: () => void }) => {
     if (event.delta > 5) return;
@@ -899,7 +902,7 @@ function CropPlot({
     </>}
     <mesh position={[plotWidth / 2 - 0.45, 0.12, cutaway ? -4.5 : 0]} rotation-x={Math.PI / 2}>
       <cylinderGeometry args={[0.045, 0.045, cutaway ? 8 : plotDepth * 0.92, 6]} />
-      <meshStandardMaterial color="#2c5f86" emissive={side === "alternative" ? "#1a6ea5" : "#000"} emissiveIntensity={side === "alternative" ? 0.45 : 0} />
+      <meshStandardMaterial color="#2c5f86" emissive={colorSide === "alternative" ? "#1a6ea5" : "#000"} emissiveIntensity={colorSide === "alternative" ? 0.45 : 0} />
     </mesh>
     {[-1, 1].flatMap((direction) => [
       <mesh key={"x" + direction} position={[direction * plotWidth / 2, 0.08, 0]}>
@@ -994,13 +997,14 @@ function Specimen({ kind, side }: { kind: CropKind; side: FieldSide }) {
 }
 
 function SoilCutaway({
-  plot, side, showRoots, showMoisture, soilDepth, onSelect,
+  plot, side, showRoots, showMoisture, soilDepth, illustrative = false, onSelect,
 }: {
   plot: FieldLayout;
   side: FieldSide;
   showRoots: boolean;
   showMoisture: boolean;
   soilDepth: number;
+  illustrative?: boolean;
   onSelect: Props["onSelect"];
 }) {
   const kind = cropKind(plot.cropName ?? plot.label);
@@ -1026,7 +1030,7 @@ function SoilCutaway({
         <meshStandardMaterial color={layer.color} roughness={1} />
       </mesh>
     ))}
-    {showMoisture && limit > 0.5 && <>
+    {showMoisture && illustrative && limit > 0.5 && <>
       <mesh position={[0, waterY, faceZ + 0.08]}>
         <boxGeometry args={[plotWidth * 0.86, 0.22, 0.12]} />
         <meshStandardMaterial color="#49b0e0" emissive="#1a6ea8" emissiveIntensity={0.35} transparent opacity={side === "alternative" ? 0.9 : 0.55} />
@@ -1036,10 +1040,10 @@ function SoilCutaway({
         <meshStandardMaterial color="#2e86c1" transparent opacity={side === "alternative" ? 0.22 : 0.1} depthWrite={false} />
       </mesh>
     </>}
-    {showRoots && <Roots kind={kind} limit={limit} faceZ={faceZ} vigor={side === "alternative" ? 1.12 : 0.92} />}
+    {showRoots && <Roots kind={kind} limit={limit} faceZ={faceZ} vigor={illustrative ? (side === "alternative" ? 1.12 : 0.92) : 1} />}
     {Array.from({ length: 6 }, (_, index) => (
       <group key={index} position={[(index - 2.5) * 3.3, 0, 1.7]}>
-        <Specimen kind={kind} side={side} />
+        <Specimen kind={kind} side={illustrative ? side : "original"} />
       </group>
     ))}
   </group>;
@@ -1190,7 +1194,7 @@ export default function FarmCanvas(props: Props) {
     <GrassTufts reduced={reduced} />
     {layout.map((plot) => <CropPlot key={plot.id} plot={plot} active={selected.id === plot.id} side={side} reduced={reduced}
       cutaway={mode === "soil" && plot.id === selected.id}
-      canopyFraction={selected.id === plot.id ? props.canopyFraction : undefined} onSelect={onSelect} />)}
-    {mode === "soil" && <SoilCutaway plot={selected} side={side} showRoots={showRoots} showMoisture={showMoisture} soilDepth={soilDepth} onSelect={onSelect} />}
+      canopyFraction={selected.id === plot.id ? props.canopyFraction : undefined} illustrative={props.illustrative} onSelect={onSelect} />)}
+    {mode === "soil" && <SoilCutaway plot={selected} side={side} showRoots={showRoots} showMoisture={showMoisture} soilDepth={soilDepth} illustrative={props.illustrative} onSelect={onSelect} />}
   </Canvas>;
 }

@@ -97,7 +97,7 @@ export function ExampleField() {
     <div className="toolbar"><label>Absolute date<input type="date" value={date}
       onChange={(event) => { if (event.target.value) setDate(event.target.value); }} /></label></div>
     <LivingFieldScene plots={examplePlots} plotId={plotId} onSelectPlot={setPlotId} date={date}
-      original={{ side: "original", label: "Original plan", description: "Keep the existing watering plan. Illustrative example." }}
-      alternative={{ side: "alternative", label: "Alternative plan", description: "Review watering before the next field visit. Illustrative example." }} />
+      original={{ side: "original", illustrative: true, label: "Original plan", description: "Keep the existing watering plan. Illustrative example." }}
+      alternative={{ side: "alternative", illustrative: true, label: "Alternative plan", description: "Review watering before the next field visit. Illustrative example." }} />
   </>;
 }

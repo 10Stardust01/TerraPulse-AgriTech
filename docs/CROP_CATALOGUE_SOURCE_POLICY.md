@@ -79,3 +79,12 @@ Automatic use of taxon links for simulation is forbidden.
 Generic chilli/mirchi labels now require species confirmation. The existing
 Capsicum annuum identity remains stable for existing farm records; the new
 Capsicum frutescens identity is separate.
+
+## Living Field scientific visualization boundary
+
+The illustrative example explicitly opts into schematic water bands and
+branch-specific wet/dry visual effects. Real saved farm runs do not show
+water-table bands when the simulation merely supplies root-zone storage
+in millimeters. Canopy geometry still follows a stored valid C3 canopy
+fraction when available. Plot layout, anatomy and soil layers remain schematic.
+Never infer water-table elevation from soil-water storage (mm).

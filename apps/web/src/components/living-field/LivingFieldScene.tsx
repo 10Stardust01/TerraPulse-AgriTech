@@ -11,6 +11,8 @@ export type FieldScenario = {
   description?: string;
   metrics?: Metric[];
   canopyFraction?: number;
+  /** Explicit schematic-only scene effects. */
+  illustrative?: boolean;
 };
 
 type Props = {
@@ -123,7 +125,7 @@ export function LivingFieldScene({
           <Suspense fallback={<div className="lf-loading" role="status">Loading 3D farm…{map}</div>}>
             <FarmCanvas layout={layout} selected={selected} side={scenario.side} reduced={reduced}
               mode={mode === "soil" ? "soil" : "farm"} showRoots={showRoots} showMoisture={showMoisture} soilDepth={soilDepth}
-              canopyFraction={scenario.canopyFraction} cameraCommand={cameraCommand} onSelect={select} onUnavailable={markUnavailable} />
+              canopyFraction={scenario.canopyFraction} illustrative={scenario.illustrative === true} cameraCommand={cameraCommand} onSelect={select} onUnavailable={markUnavailable} />
           </Suspense>
         </SceneBoundary> : mode === "soil" ? <SoilSection plot={selected} scenario={scenario} /> : map}
         {canvas && mode === "soil" && <div className="lf-tools" role="group" aria-label="Soil section controls">
@@ -166,7 +168,9 @@ export function LivingFieldScene({
       {scenario.metrics?.length ? <dl>{scenario.metrics.map((metric) =>
         <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl> : null}
       <p className="lf-note">{mode === "soil"
-        ? "Soil layers, roots and moisture shading are illustrative geometry. Measured quantities stay in the indicators."
+        ? scenario.illustrative
+          ? "Soil layers, roots and moisture bands are an illustrative example, not real measurements."
+          : "Soil layers and roots are schematic. No water-table or moisture band is shown without compatible model evidence; available numbers remain in the indicators."
         : scenario.canopyFraction === undefined
           ? "Field layout and vegetation are illustrative. Crop type follows the selected plot."
           : "Vegetation coverage follows the stored canopy fraction for the selected plot and date."}</p>
