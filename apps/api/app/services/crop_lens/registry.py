@@ -6,6 +6,7 @@ from typing import Literal
 from uuid import UUID, NAMESPACE_URL, uuid5
 
 from app.contracts import C7ModelCapability, Provenance
+from app.services.crop_lens.common_crops import COMMON_CROP_IDENTITIES
 
 
 @dataclass(frozen=True)
@@ -503,8 +504,6 @@ CROP_REGISTRY: list[CropRecord] = [
 
 # Offline identification coverage: new entries are NOT farm simulation profiles.
 # Existing ten canonical UUIDs remain unchanged, including farms already in Neon.
-from app.services.crop_lens.common_crops import COMMON_CROP_IDENTITIES
-
 CROP_REGISTRY.extend(
     CropRecord(
         crop_id=uuid5(NAMESPACE_URL, "urn:terrapulse:crop:" + scientific_name.lower()),

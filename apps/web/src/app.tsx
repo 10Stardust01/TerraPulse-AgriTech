@@ -80,6 +80,14 @@ function FarmWizard({
     crop: undefined as Crop | undefined,
   });
   const [resolution, setResolution] = useState<CropResolution>();
+  const [cropOptions, setCropOptions] = useState<Crop[]>([]);
+  useEffect(() => {
+    let active = true;
+    apiClient.listCrops()
+      .then(({ crops }) => { if (active) setCropOptions(crops); })
+      .catch(() => { /* Crop resolution still works without suggestion prefetch. */ });
+    return () => { active = false; };
+  }, []);
   const [telegramPrompt, setTelegramPrompt] = useState<{ url: string; target: string } | null>(null);
   const [telegramUrl, setTelegramUrl] = useState<string | null>(null);
 
@@ -95,6 +103,9 @@ function FarmWizard({
     { name: "Turmeric", label: "Turmeric (Haldi)" },
     { name: "Wheat", label: "Wheat (Gehun)" },
     { name: "Rice", label: "Rice (Paddy)" },
+    { name: "Okra", label: "Okra (Bhindi)" },
+    { name: "Tomato", label: "Tomato" },
+    { name: "Groundnut", label: "Groundnut (Peanut)" },
     { name: "Cotton", label: "Cotton (Kapas)" },
   ];
 
@@ -450,7 +461,8 @@ function FarmWizard({
                 <input
                   className="wizard-input"
                   style={{ flex: 1 }}
-                  placeholder="e.g. Maize, Makka, Triticum, Turmeric..."
+                  placeholder="e.g. Rice, Paddy, Bhindi, Tomato, scientific name..."
+                  list="terrapulse-crop-options"
                   value={plot.query}
                   onChange={(e) => {
                     setPlot({ ...plot, query: e.target.value, cropId: "", crop: undefined });
@@ -472,6 +484,16 @@ function FarmWizard({
                   Resolve Crop 🔍
                 </button>
               </div>
+              <datalist id="terrapulse-crop-options">
+                {cropOptions.flatMap((crop) => [crop.canonicalName, ...(crop.aliases ?? [])]).map((name, index) => (
+                  <option key={`${index}-${name}`} value={name} />
+                ))}
+              </datalist>
+              {cropOptions.length > 0 && (
+                <span style={{ fontSize: "0.76rem", color: "#8fa896" }}>
+                  Search {cropOptions.length} crop identities. Crop recognition does not guarantee scientific simulation.
+                </span>
+              )}
             </label>
 
             {resolution?.status?.toLowerCase().includes("ambiguous") && (
@@ -496,7 +518,7 @@ function FarmWizard({
             {resolution?.crop && (
               <div style={{ background: "rgba(45,88,51,0.3)", border: "1px solid rgba(134,239,172,0.4)", borderRadius: "8px", padding: "1rem" }}>
                 <div style={{ color: "#86efac", fontWeight: 700, fontSize: "0.82rem", textTransform: "uppercase" }}>
-                  ✓ Resolved Taxonomic Entity
+                  ✓ Crop name recognized
                 </div>
                 <div style={{ color: "#ffffff", fontSize: "1.1rem", fontWeight: 600, marginTop: "0.2rem" }}>
                   {resolution.crop.canonicalName} <span style={{ color: "#a2c98a", fontStyle: "italic", fontSize: "0.9rem" }}>({resolution.crop.scientificName})</span>
@@ -504,6 +526,11 @@ function FarmWizard({
                 <div style={{ color: "#8fa896", fontSize: "0.8rem", marginTop: "0.3rem" }}>
                   Crop ID: <code>{resolution.crop.cropId}</code>
                 </div>
+                <p style={{ color: "#c5d8ca", fontSize: "0.8rem", marginBottom: 0 }}>
+                  {resolution.crop.selectedEngine === "identity/ecology-only"
+                    ? "You can register this crop, but a validated quantitative simulation is not yet available for it."
+                    : "This crop has a catalogue model declaration. The server verifies actual simulation eligibility separately."}
+                </p>
               </div>
             )}
           </div>

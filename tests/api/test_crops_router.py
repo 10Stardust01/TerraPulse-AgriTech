@@ -76,3 +76,30 @@ def test_get_crop_capability_not_found():
     random_id = "00000000-0000-0000-0000-999999999999"
     response = client.get(f"/api/v1/crops/{random_id}/capability")
     assert response.status_code == 404
+
+
+def test_catalogue_expansion_includes_new_identity_only_crops():
+    response = client.get("/api/v1/crops")
+    assert response.status_code == 200
+    rows = response.json()["data"]["crops"]
+    assert len(rows) == 42
+    rice = next(row for row in rows if row["canonicalName"] == "Rice")
+    assert rice["selectedEngine"] == "identity/ecology-only"
+    assert rice["supportedOutputs"] == []
+
+
+def test_resolve_paddy_from_expanded_offline_catalogue():
+    response = client.get("/api/v1/crops/resolve", params={"q": "paddy"})
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["status"] == "exact_match"
+    assert data["crop"]["canonicalName"] == "Rice"
+    assert data["capability"]["selectedEngine"] == "identity/ecology-only"
+
+
+def test_mustard_requires_species_selection():
+    response = client.get("/api/v1/crops/resolve", params={"q": "mustard"})
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["status"] == "ambiguous"
+    assert {row["canonicalName"] for row in data["candidates"]} == {"Indian Mustard", "White Mustard"}

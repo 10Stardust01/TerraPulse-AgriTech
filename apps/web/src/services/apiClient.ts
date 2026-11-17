@@ -59,6 +59,7 @@ export const apiClient = {
   listResources: (farmId: string) => api<{ resources: Resource[] }>(`/api/v1/farms/${farmId}/resources`),
   createResource: (farmId: string, value: unknown) => api<Resource>(`/api/v1/farms/${farmId}/resources`, { method: "POST", body: JSON.stringify(value) }),
   assignResourcePlot: (farmId: string, resourceId: string, plotId: string) => api<unknown>(`/api/v1/farms/${farmId}/resources/${resourceId}/plots/${plotId}`, { method: "POST" }),
+  listCrops: () => api<{ crops: Crop[]; total: number }>("/api/v1/crops"),
   resolveCrop: (query: string) => api<CropResolution>(`/api/v1/crops/resolve?q=${encodeURIComponent(query)}`),
   prepareEnvironment: (value: unknown) => api<Environment>(`/api/v1/environment/prepare`, { method: "POST", body: JSON.stringify(value) }),
   listSimulations: (farmId: string, plotId: string) => api<{ simulations: Simulation[]; total: number }>(`/api/v1/farms/${farmId}/plots/${plotId}/simulations`),
@@ -132,6 +133,7 @@ export type Crop = {
   canonicalName: string;
   scientificName?: string;
   family?: string;
+  aliases?: string[];
   selectedEngine?: string;
   engineVersion?: string;
   supportedOutputs?: string[];
