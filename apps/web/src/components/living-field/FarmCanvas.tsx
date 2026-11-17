@@ -25,7 +25,7 @@ import { FieldLayout, FieldSide, plotDepth, plotWidth, sideColors } from "./fiel
 
 type ViewMode = "farm" | "soil";
 type CameraView = "overview" | "focus" | "ground";
-type CropKind = "maize" | "wheat" | "turmeric" | "millet" | "orchard" | "okra" | "unmodeled";
+type CropKind = "maize" | "wheat" | "rice" | "tomato" | "turmeric" | "millet" | "orchard" | "okra" | "unmodeled";
 
 type Props = {
   layout: FieldLayout[];
@@ -52,6 +52,8 @@ export function cropKind(label: string): CropKind {
   const text = label.toLowerCase();
   if (text.includes("maize") || text.includes("corn")) return "maize";
   if (text.includes("wheat")) return "wheat";
+  if (/\b(rice|paddy|oryza sativa)\b/.test(text)) return "rice";
+  if (/\b(tomato|solanum lycopersicum)\b/.test(text)) return "tomato";
   if (text.includes("turmeric") || text.includes("haldi")) return "turmeric";
   if (text.includes("orchard")) return "orchard";
   if (text.includes("millet")) return "millet";
@@ -129,6 +131,39 @@ const okraPod = new CylinderGeometry(0.012, 0.081, 0.35, 5);
 okraPod.rotateZ(-0.28);
 okraPod.translate(0.19, 1.13, 0);
 
+
+/** Original schematic geometry; not a photograph, measured phenotype, or growth prediction. */
+const riceStalk = new CylinderGeometry(0.014, 0.026, 1.16, 5);
+riceStalk.translate(0, 0.58, 0);
+const riceLeafA = new PlaneGeometry(0.14, 0.95);
+riceLeafA.translate(0, 0.42, 0);
+riceLeafA.rotateZ(-0.56);
+riceLeafA.translate(0.02, 0.28, 0);
+const riceLeafB = new PlaneGeometry(0.12, 0.87);
+riceLeafB.translate(0, 0.38, 0);
+riceLeafB.rotateZ(0.49);
+riceLeafB.translate(-0.01, 0.37, 0);
+const ricePanicle = new ConeGeometry(0.1, 0.41, 6);
+ricePanicle.rotateZ(-0.42);
+ricePanicle.translate(0.11, 1.24, 0);
+
+const tomatoStalk = new CylinderGeometry(0.025, 0.047, 1.08, 6);
+tomatoStalk.translate(0, 0.54, 0);
+function tomatoLeaf(rotation: number, y: number) {
+  const leaf = new SphereGeometry(0.29, 7, 5);
+  leaf.scale(1.4, 0.24, 0.52);
+  leaf.translate(0.22, y, 0.08);
+  leaf.rotateY(rotation);
+  return leaf;
+}
+const tomatoLeafA = tomatoLeaf(0.3, 0.5);
+const tomatoLeafB = tomatoLeaf(2.6, 0.76);
+const tomatoLeafC = tomatoLeaf(4.4, 0.99);
+const tomatoFruitA = new SphereGeometry(0.13, 8, 6);
+tomatoFruitA.translate(0.23, 0.62, 0.1);
+const tomatoFruitB = new SphereGeometry(0.105, 8, 6);
+tomatoFruitB.translate(-0.24, 0.75, -0.08);
+
 const orchardTrunk = new CylinderGeometry(0.12, 0.18, 1.35, 6);
 orchardTrunk.translate(0, 0.68, 0);
 const orchardCrown = new SphereGeometry(0.85, 8, 6);
@@ -148,6 +183,8 @@ function cropSpec(kind: CropKind, reduced: boolean) {
     millet: { rows: 15, along: 16, rowGap: 1.3, alongGap: 0.9 },
     orchard: { rows: 4, along: 3, rowGap: 4.6, alongGap: 4.4 },
     okra: { rows: 8, along: 9, rowGap: 2.45, alongGap: 1.7 },
+    rice: { rows: 16, along: 18, rowGap: 1.15, alongGap: 0.86 },
+    tomato: { rows: 8, along: 8, rowGap: 2.4, alongGap: 1.9 },
     unmodeled: { rows: 0, along: 0, rowGap: 0, alongGap: 0 },
   }[kind];
   if (kind === "unmodeled") return table;
@@ -784,6 +821,7 @@ function CropPlot({
   const leafB = useRef<InstancedMesh>(null);
   const leafC = useRef<InstancedMesh>(null);
   const head = useRef<InstancedMesh>(null);
+  const fruitB = useRef<InstancedMesh>(null);
   const blades = useRef<InstancedMesh>(null);
 
   useLayoutEffect(() => {
@@ -804,7 +842,13 @@ function CropPlot({
         object.rotation.set((hash(seed + 3) - 0.5) * 0.12, hash(seed + 4) * Math.PI * 2, (hash(seed + 5) - 0.5) * 0.12);
         object.scale.set(height === 0 ? 0 : bush, height === 0 ? 0 : height, height === 0 ? 0 : bush);
         object.updateMatrix();
-        if (kind === "wheat") {
+        if (kind === "rice") {
+          stalkColor.set("#598b39").multiplyScalar(0.87 + hash(seed + 8) * 0.22);
+          headColor.set("#c7b15c").multiplyScalar(0.9 + hash(seed + 9) * 0.18);
+        } else if (kind === "tomato") {
+          stalkColor.set("#3f7c34").multiplyScalar(0.88 + hash(seed + 8) * 0.22);
+          headColor.set("#d94232").multiplyScalar(0.85 + hash(seed + 9) * 0.22);
+        } else if (kind === "wheat") {
           stalkColor.set("#c6a84e").lerp(new Color("#6f8a38"), colorSide === "alternative" ? 0.05 : 0.32).multiplyScalar(0.88 + hash(seed + 8) * 0.28);
           headColor.set(colorSide === "alternative" ? "#f3d56e" : "#e0c15a").multiplyScalar(0.92 + hash(seed + 9) * 0.2);
         } else if (kind === "millet") {
@@ -829,10 +873,11 @@ function CropPlot({
         paint(leafB.current, cursor, object, color.copy(stalkColor).multiplyScalar(0.88 + hash(seed + 12) * 0.2));
         paint(leafC.current, cursor, object, color.copy(stalkColor).multiplyScalar(1.02));
         paint(head.current, cursor, object, color.copy(headColor));
+        paint(fruitB.current, cursor, object, color.copy(headColor).multiplyScalar(0.9));
         cursor += 1;
       }
     }
-    [stalk.current, leafA.current, leafB.current, leafC.current, head.current].forEach((mesh) => {
+    [stalk.current, leafA.current, leafB.current, leafC.current, head.current, fruitB.current].forEach((mesh) => {
       if (!mesh) return;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -886,6 +931,21 @@ function CropPlot({
       <instancedMesh ref={leafC} args={[okraLeaves[2], undefined, count]} raycast={() => null}><meshStandardMaterial side={DoubleSide} roughness={0.73} /></instancedMesh>
       <instancedMesh ref={head} args={[okraPod, undefined, count]} raycast={() => null}><meshStandardMaterial roughness={0.65} /></instancedMesh>
     </>}
+
+    {kind === "rice" && <>
+      <instancedMesh ref={stalk} args={[riceStalk, undefined, count]} castShadow raycast={() => null}><meshStandardMaterial roughness={0.8} /></instancedMesh>
+      <instancedMesh ref={leafA} args={[riceLeafA, undefined, count]} raycast={() => null}><meshStandardMaterial side={DoubleSide} roughness={0.74} /></instancedMesh>
+      <instancedMesh ref={leafB} args={[riceLeafB, undefined, count]} raycast={() => null}><meshStandardMaterial side={DoubleSide} roughness={0.74} /></instancedMesh>
+      <instancedMesh ref={head} args={[ricePanicle, undefined, count]} raycast={() => null}><meshStandardMaterial roughness={0.8} /></instancedMesh>
+    </>}
+    {kind === "tomato" && <>
+      <instancedMesh ref={stalk} args={[tomatoStalk, undefined, count]} castShadow raycast={() => null}><meshStandardMaterial roughness={0.78} /></instancedMesh>
+      <instancedMesh ref={leafA} args={[tomatoLeafA, undefined, count]} raycast={() => null}><meshStandardMaterial roughness={0.72} /></instancedMesh>
+      <instancedMesh ref={leafB} args={[tomatoLeafB, undefined, count]} raycast={() => null}><meshStandardMaterial roughness={0.72} /></instancedMesh>
+      <instancedMesh ref={leafC} args={[tomatoLeafC, undefined, count]} raycast={() => null}><meshStandardMaterial roughness={0.72} /></instancedMesh>
+      <instancedMesh ref={head} args={[tomatoFruitA, undefined, count]} raycast={() => null}><meshStandardMaterial roughness={0.37} /></instancedMesh>
+      <instancedMesh ref={fruitB} args={[tomatoFruitB, undefined, count]} raycast={() => null}><meshStandardMaterial roughness={0.4} /></instancedMesh>
+    </>}
     {(kind === "wheat" || kind === "millet") && <>
       <instancedMesh ref={stalk} args={[wheatStalk, undefined, count]} raycast={() => null}><meshStandardMaterial color="#ffffff" roughness={0.8} /></instancedMesh>
       <instancedMesh ref={head} args={[wheatHead, undefined, count]} raycast={() => null}><meshStandardMaterial color="#ffffff" roughness={0.62} /></instancedMesh>
@@ -937,6 +997,20 @@ function Specimen({ kind, side }: { kind: CropKind; side: FieldSide }) {
       <mesh geometry={okraPod}><meshStandardMaterial color="#5e9c38" /></mesh>
     </group>;
   }
+
+  if (kind === "rice") return <group>
+    <mesh geometry={riceStalk}><meshStandardMaterial color="#598b39" /></mesh>
+    <mesh geometry={riceLeafA}><meshStandardMaterial color="#598b39" side={DoubleSide} /></mesh>
+    <mesh geometry={riceLeafB}><meshStandardMaterial color="#598b39" side={DoubleSide} /></mesh>
+    <mesh geometry={ricePanicle}><meshStandardMaterial color="#c7b15c" /></mesh>
+  </group>;
+  if (kind === "tomato") return <group>
+    <mesh geometry={tomatoStalk}><meshStandardMaterial color="#3f7c34" /></mesh>
+    {[tomatoLeafA, tomatoLeafB, tomatoLeafC].map((leaf) =>
+      <mesh key={leaf.uuid} geometry={leaf}><meshStandardMaterial color="#497d3a" /></mesh>)}
+    <mesh geometry={tomatoFruitA}><meshStandardMaterial color="#d94232" /></mesh>
+    <mesh geometry={tomatoFruitB}><meshStandardMaterial color="#d94232" /></mesh>
+  </group>;
   if (kind === "wheat" || kind === "millet") {
     const stalk = kind === "wheat" && !dry ? "#c6a84e" : "#7f9a3e";
     const head = kind === "wheat" && !dry ? "#f0d56a" : "#9aaa55";
@@ -1090,7 +1164,7 @@ function Roots({ kind, limit, faceZ, vigor }: { kind: CropKind; limit: number; f
       })}
     </group>;
   }
-  const rootDepth = { orchard: 1.6, maize: 2.85, okra: 1.45 }[kind];
+  const rootDepth = { orchard: 1.6, maize: 2.85, okra: 1.45, rice: 0.9, tomato: 1.2 }[kind];
   const reach = Math.min(limit - 0.12, rootDepth * vigor);
   if (reach < 0.3) return null;
   return <group>
