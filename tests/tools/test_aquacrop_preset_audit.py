@@ -38,3 +38,18 @@ def test_audit_is_deterministic_and_covers_expected_candidates():
     two = summarize(presets, "3.1.0")
     assert one == two
     assert len(one["candidates"]) == len(CANDIDATES)
+
+
+
+def test_extended_aquacrop_preset_candidates_are_audited_not_enabled():
+    expected = {
+        "Maize": "Maize", "Wheat": "Wheat", "Rice": "PaddyRice",
+        "Potato": "Potato", "Upland Cotton": "Cotton",
+        "Tomato": "Tomato", "Soybean": "Soybean", "Sugarcane": "SugarCane",
+        "Sorghum (Jowar)": "Sorghum", "Barley": "Barley", "Sunflower": "Sunflower",
+    }
+    assert CANDIDATES == expected
+    report = summarize({name: sample(name) for name in expected.values()}, "3.1.0")
+    assert len(report["candidates"]) == 11
+    assert all(item["auditStatus"] == "preset_structure_present" for item in report["candidates"])
+    assert all(item["farmSimulationEnabledByAudit"] is False for item in report["candidates"])

@@ -113,3 +113,31 @@ def test_chilli_resolution_is_ambiguous():
     assert {c["canonicalName"] for c in data["candidates"]} == {
         "Chilli Pepper (Capsicum annuum)", "African Chilli (Capsicum frutescens)"
     }
+
+
+
+def test_crop_catalog_separates_declared_engine_from_trusted_farm_binding():
+    rows = client.get("/api/v1/crops").json()["data"]["crops"]
+    by_name = {item["canonicalName"]: item for item in rows}
+    assert by_name["Turmeric"]["farmProfileStatus"] == "profile_bound"
+    assert "provisional" in by_name["Turmeric"]["farmProfileNote"]
+    assert by_name["Wheat"]["selectedEngine"] == "AquaCrop"
+    assert by_name["Wheat"]["farmProfileStatus"] == "reference_only"
+    for name in ("Maize", "Pearl Millet", "Finger Millet", "Chickpea (Bengal Gram)"):
+        assert by_name[name]["farmProfileStatus"] == "unbound", name
+    for name in ("Rice", "Okra", "Tomato", "Upland Cotton"):
+        assert by_name[name]["farmProfileStatus"] == "identity_only", name
+
+
+def test_resolution_exposes_same_science_profile_status_as_catalogue():
+    catalogue = client.get("/api/v1/crops").json()["data"]["crops"]
+    for query, canonical in (("haldi", "Turmeric"), ("wheat", "Wheat"),
+                             ("maize", "Maize"), ("paddy", "Rice")):
+        matched = client.get("/api/v1/crops/resolve", params={"q": query})
+        assert matched.status_code == 200
+        crop = matched.json()["data"]["crop"]
+        assert crop["canonicalName"] == canonical
+        assert crop["farmProfileStatus"] == next(
+            row["farmProfileStatus"] for row in catalogue if row["canonicalName"] == canonical
+        )
+        assert crop["farmProfileNote"]

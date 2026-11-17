@@ -507,9 +507,17 @@ function FarmWizard({
                     type="button"
                     className={`candidate ${plot.cropId === candidate.cropId ? "selected" : ""}`}
                     style={{ display: "block", width: "100%", textAlign: "left", padding: "8px 12px", margin: "4px 0", background: plot.cropId === candidate.cropId ? "#2d5833" : "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", color: "#ffffff", cursor: "pointer" }}
-                    onClick={() => setPlot({ ...plot, cropId: candidate.cropId, crop: candidate })}
+                    onClick={() => setPlot({
+                      ...plot,
+                      cropId: candidate.cropId,
+                      crop: cropOptions.find((option) => option.cropId === candidate.cropId) ?? candidate,
+                    })}
                   >
                     <strong>{candidate.canonicalName}</strong> · <em>{candidate.scientificName}</em>
+                    {cropOptions.find((option) => option.cropId === candidate.cropId)?.farmProfileNote &&
+                      <span style={{ display: "block", opacity: 0.8, fontSize: "0.76rem" }}>
+                        {cropOptions.find((option) => option.cropId === candidate.cropId)?.farmProfileNote}
+                      </span>}
                   </button>
                 ))}
               </div>
@@ -527,9 +535,8 @@ function FarmWizard({
                   Crop ID: <code>{resolution.crop.cropId}</code>
                 </div>
                 <p style={{ color: "#c5d8ca", fontSize: "0.8rem", marginBottom: 0 }}>
-                  {resolution.crop.selectedEngine === "identity/ecology-only"
-                    ? "You can register this crop, but a validated quantitative simulation is not yet available for it."
-                    : "This crop has a catalogue model declaration. The server verifies actual simulation eligibility separately."}
+                  {resolution.crop.farmProfileNote ||
+                    "Crop identification alone does not guarantee that a quantitative scientific simulation can run."}
                 </p>
               </div>
             )}

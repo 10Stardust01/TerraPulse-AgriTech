@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Any, Literal
 from uuid import UUID
 
@@ -39,6 +40,9 @@ class CropCatalogItem(BaseModel):
     selected_engine: str = Field(alias="selectedEngine")
     engine_version: str = Field(alias="engineVersion")
     supported_outputs: list[str] = Field(alias="supportedOutputs")
+    # This is the trusted Developer A profile-binding gate, NOT a farm forecast.
+    farm_profile_status: Literal["profile_bound", "reference_only", "unbound", "identity_only"] = Field(alias="farmProfileStatus")
+    farm_profile_note: str = Field(alias="farmProfileNote")
     model_config = ConfigDict(populate_by_name=True)
 
 
@@ -61,7 +65,32 @@ class CropResolutionResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
 
+@lru_cache(maxsize=128)
+def _farm_profile_status(crop_id: UUID, declared_engine: str) -> tuple[str, str]:
+    """Report executable *profile binding*, not eligibility of a specific farm.
+
+    C7's selectedEngine is a declaration; it does not mean the API can execute
+    farm-specific C1 input for that crop. Reuse the very same server-side gate
+    that SimulationService uses before accepting a simulation.
+    """
+    if declared_engine == "identity/ecology-only":
+        return "identity_only", "Crop identification only; no quantitative farm model is enabled."
+    from app.services.simulations.orchestration import farm_execution_blocker
+
+    blocker = farm_execution_blocker(crop_id, mapping="A")
+    if blocker is None:
+        return (
+            "profile_bound",
+            "A trusted model profile can be bound. Valid farm evidence and crop-specific configuration are still required; turmeric mappings A/B/C are provisional.",
+        )
+    code, message = blocker
+    if code == "CROP_EXAMPLE_ONLY":
+        return "reference_only", "A pinned scientific reference example exists, but farm-specific simulation is not enabled."
+    return "unbound", f"No verified farm execution binding: {message}"
+
+
 def _to_catalog_item(record: Any) -> CropCatalogItem:
+    profile_status, profile_note = _farm_profile_status(record.crop_id, record.selected_engine)
     return CropCatalogItem(
         cropId=record.crop_id,
         canonicalName=record.canonical_name,
@@ -80,6 +109,8 @@ def _to_catalog_item(record: Any) -> CropCatalogItem:
         selectedEngine=record.selected_engine,
         engineVersion=record.engine_version,
         supportedOutputs=record.supported_outputs,
+        farmProfileStatus=profile_status,
+        farmProfileNote=profile_note,
     )
 
 

@@ -21,6 +21,12 @@ CANDIDATES = {
     "Rice": "PaddyRice",
     "Potato": "Potato",
     "Upland Cotton": "Cotton",
+    "Tomato": "Tomato",
+    "Soybean": "Soybean",
+    "Sugarcane": "SugarCane",
+    "Sorghum (Jowar)": "Sorghum",
+    "Barley": "Barley",
+    "Sunflower": "Sunflower",
 }
 REQUIRED = ("Name", "CCx", "Tbase", "Zmax", "MaturityCD")
 SOURCE_URL = "https://github.com/aquacropos/aquacrop/blob/master/aquacrop/entities/crops/crop_params.py"

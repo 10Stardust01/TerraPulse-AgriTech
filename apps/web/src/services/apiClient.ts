@@ -135,6 +135,8 @@ export type Crop = {
   family?: string;
   aliases?: string[];
   selectedEngine?: string;
+  farmProfileStatus?: "profile_bound" | "reference_only" | "unbound" | "identity_only";
+  farmProfileNote?: string;
   engineVersion?: string;
   supportedOutputs?: string[];
   matchedAlias?: string;
