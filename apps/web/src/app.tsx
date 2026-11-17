@@ -13,6 +13,7 @@ import { ResourcePanel } from "./components/resources";
 import { FarmerInteraction } from "./components/interaction";
 import { LandingPage } from "./components/LandingPage";
 import { AgriculturalDashboard } from "./components/AgriculturalDashboard";
+import { FieldPreview } from "./components/living-field/FieldPreview";
 import { type SylvaLivingWorldVariant } from "@designcodeio/threeui";
 
 const routePath = () => window.location.pathname.replace(/\/+$/, "") || "/";
@@ -875,6 +876,8 @@ export function App() {
       document.documentElement.setAttribute("data-atmosphere", atmosphere);
     }
   }, [atmosphere]);
+
+  if (path === "/field-preview") return <FieldPreview />;
 
   // 1. Cinematic 3D Landing Page
   if (path === "/" || path === "/landing") {

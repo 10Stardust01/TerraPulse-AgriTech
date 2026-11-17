@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 1,
+  "publisher": "Poly Haven",
+  "licenseVerifiedOn": "2026-11-17",
+  "processing": "Pillow Lanczos to 512px; WebP quality 82 albedo, lossless data maps",
+  "assets": {
+    "brown-mud-albedo.webp": {
+      "asset": "brown_mud_03",
+      "kind": "albedo",
+      "license": "CC0-1.0",
+      "sourcePage": "https://polyhaven.com/a/brown_mud_03",
+      "licenseUrl": "https://polyhaven.com/license",
+      "metadataUrl": "https://api.polyhaven.com/files/brown_mud_03",
+      "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_mud_03/brown_mud_03_diff_1k.jpg",
+      "sourceMd5": "b99d14c26debf660457b9497f2facec6",
+      "sourceSha256": "6da4fbd6fc5d21044dcbdbd96e098fb464ed544b42c982e72ce8ccd1d53686c5",
+      "sha256": "b1696b29abd2e314a18d88e4cd3a8451e410e69b5e6b869c2aa8dc8ec356befb",
+      "bytes": 57374,
+      "size": [
+        512,
+        512
+      ],
+      "colorSpace": "sRGB",
+      "remoteRuntimeDependency": false
+    },
+    "brown-mud-roughness.webp": {
+      "asset": "brown_mud_03",
+      "kind": "roughness",
+      "license": "CC0-1.0",
+      "sourcePage": "https://polyhaven.com/a/brown_mud_03",
+      "licenseUrl": "https://polyhaven.com/license",
+      "metadataUrl": "https://api.polyhaven.com/files/brown_mud_03",
+      "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_mud_03/brown_mud_03_rough_1k.jpg",
+      "sourceMd5": "856d543a9dc18df23cf1239a54025411",
+      "sourceSha256": "e1eff4cb387ab1211b473df6c1e3e280e4d18defdcc8b68ca0791bcd9f3c22da",
+      "sha256": "cfec641414f7d360eec456a0ad4b7014cd226ee584d15618bf032ead01a38eb0",
+      "bytes": 174598,
+      "size": [
+        512,
+        512
+      ],
+      "colorSpace": "linear",
+      "remoteRuntimeDependency": false
+    },
+    "brown-mud-normal.webp": {
+      "asset": "brown_mud_03",
+      "kind": "normal",
+      "license": "CC0-1.0",
+      "sourcePage": "https://polyhaven.com/a/brown_mud_03",
+      "licenseUrl": "https://polyhaven.com/license",
+      "metadataUrl": "https://api.polyhaven.com/files/brown_mud_03",
+      "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_mud_03/brown_mud_03_nor_gl_1k.jpg",
+      "sourceMd5": "97e4449786551a25c69587a864be6eb3",
+      "sourceSha256": "b53758dbc93f1ab3ad2884ca07a217dd90450e6a70d055f34573573668812a2a",
+      "sha256": "68097820923076a66269edb80efaf1c1b38ad5846630aa5284695d37a0f3599d",
+      "bytes": 601942,
+      "size": [
+        512,
+        512
+      ],
+      "colorSpace": "linear",
+      "remoteRuntimeDependency": false
+    },
+    "meadow-albedo.webp": {
+      "asset": "grass_path_2",
+      "kind": "albedo",
+      "license": "CC0-1.0",
+      "sourcePage": "https://polyhaven.com/a/grass_path_2",
+      "licenseUrl": "https://polyhaven.com/license",
+      "metadataUrl": "https://api.polyhaven.com/files/grass_path_2",
+      "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_path_2/grass_path_2_diff_1k.jpg",
+      "sourceMd5": "48cebe95af233211c9469a9bfe2f42f2",
+      "sourceSha256": "7f30b163739435c11f500f3818c7bb4922bab5f2734cc9ba6dd36817f0c9a8ab",
+      "sha256": "bdfd589c3fb7b7e51c3461fbf4a4e33f6927641a79e4e2b7bc4163c3fb65451f",
+      "bytes": 86600,
+      "size": [
+        512,
+        512
+      ],
+      "colorSpace": "sRGB",
+      "remoteRuntimeDependency": false
+    },
+    "meadow-roughness.webp": {
+      "asset": "grass_path_2",
+      "kind": "roughness",
+      "license": "CC0-1.0",
+      "sourcePage": "https://polyhaven.com/a/grass_path_2",
+      "licenseUrl": "https://polyhaven.com/license",
+      "metadataUrl": "https://api.polyhaven.com/files/grass_path_2",
+      "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_path_2/grass_path_2_rough_1k.jpg",
+      "sourceMd5": "a3f245c716d0f2bbdece65a38b1bcd4a",
+      "sourceSha256": "2aaf4400e7892d643a4f64d7347f2a0ca65051b5cb0c1b5d0ef383a65a5fa172",
+      "sha256": "e51a82bde3bbd231f4a8d7f03f805d3a8ea5660dc748b8ae30e0921151eae042",
+      "bytes": 143028,
+      "size": [
+        512,
+        512
+      ],
+      "colorSpace": "linear",
+      "remoteRuntimeDependency": false
+    },
+    "meadow-normal.webp": {
+      "asset": "grass_path_2",
+      "kind": "normal",
+      "license": "CC0-1.0",
+      "sourcePage": "https://polyhaven.com/a/grass_path_2",
+      "licenseUrl": "https://polyhaven.com/license",
+      "metadataUrl": "https://api.polyhaven.com/files/grass_path_2",
+      "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_path_2/grass_path_2_nor_gl_1k.jpg",
+      "sourceMd5": "aa04d930b6af2bd7e3252e31776822bd",
+      "sourceSha256": "4f6e911619d4c79a6bc340a64eac1e5fcbae8e54ea2674ed1892f6a9a1dfb5fa",
+      "sha256": "209cdf58be0e476df1f61bac198a047a59b7adb3dd5dba11ef03a0df4f7dbdec",
+      "bytes": 518842,
+      "size": [
+        512,
+        512
+      ],
+      "colorSpace": "linear",
+      "remoteRuntimeDependency": false
+    },
+    "gravel-path-albedo.webp": {
+      "asset": "gravel_floor",
+      "kind": "albedo",
+      "license": "CC0-1.0",
+      "sourcePage": "https://polyhaven.com/a/gravel_floor",
+      "licenseUrl": "https://polyhaven.com/license",
+      "metadataUrl": "https://api.polyhaven.com/files/gravel_floor",
+      "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_floor/gravel_floor_diff_1k.jpg",
+      "sourceMd5": "4f055e1545dcf41f347600fbb01d9ac2",
+      "sourceSha256": "4e6ff82988506676cfd8a79ac3e2964af239764c0064d4566040167704c4838d",
+      "sha256": "47b1ff7597fe9563c0eb182795b1c28b8934c3de85b76d0a3e58713c4e61f995",
+      "bytes": 114024,
+      "size": [
+        512,
+        512
+      ],
+      "colorSpace": "sRGB",
+      "remoteRuntimeDependency": false
+    },
+    "gravel-path-roughness.webp": {
+      "asset": "gravel_floor",
+      "kind": "roughness",
+      "license": "CC0-1.0",
+      "sourcePage": "https://polyhaven.com/a/gravel_floor",
+      "licenseUrl": "https://polyhaven.com/license",
+      "metadataUrl": "https://api.polyhaven.com/files/gravel_floor",
+      "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_floor/gravel_floor_rough_1k.jpg",
+      "sourceMd5": "06a97bcb5cfaaa17456282237f9446eb",
+      "sourceSha256": "acf3c8607bcf943ac9f9871e4f57961ce46ea0635232d78af68eebbbf5f62b4b",
+      "sha256": "0ca66716e529e649dc1ea551f0b62c6b3465434f878b63e5b97415a117d04985",
+      "bytes": 161874,
+      "size": [
+        512,
+        512
+      ],
+      "colorSpace": "linear",
+      "remoteRuntimeDependency": false
+    },
+    "gravel-path-normal.webp": {
+      "asset": "gravel_floor",
+      "kind": "normal",
+      "license": "CC0-1.0",
+      "sourcePage": "https://polyhaven.com/a/gravel_floor",
+      "licenseUrl": "https://polyhaven.com/license",
+      "metadataUrl": "https://api.polyhaven.com/files/gravel_floor",
+      "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_floor/gravel_floor_nor_gl_1k.jpg",
+      "sourceMd5": "2377939c71250cf32f8b842bc4f3fe82",
+      "sourceSha256": "a3544e4aa7612a0bf0ea4890093b60c9f360234855d389bb9d408d29b90a7131",
+      "sha256": "2bc71d88c1afa744acbd6fdece61579e7587e354f0eb1e652e3e76fba7315f83",
+      "bytes": 619950,
+      "size": [
+        512,
+        512
+      ],
+      "colorSpace": "linear",
+      "remoteRuntimeDependency": false
+    }
+  }
+}

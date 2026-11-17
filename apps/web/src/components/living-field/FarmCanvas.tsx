@@ -354,18 +354,27 @@ function Atmosphere() {
   return null;
 }
 
-function Landscape({ lastZ, reduced, pit }: { lastZ: number; reduced: boolean; pit: { x: number; z: number } | null }) {
-  const meadowMap = useLoader(TextureLoader, `${import.meta.env.BASE_URL}field/meadow-color.svg`);
-  const pathMap = useLoader(TextureLoader, `${import.meta.env.BASE_URL}field/gravel-path-color.svg`);
+/** Albedo is sRGB; roughness and OpenGL normals remain linear data.
+ * All channels share UV repeats so the photographed surface stays registered.
+ */
+function useGroundMaterial(prefix: string, repeatX: number, repeatY: number) {
+  const [map, roughnessMap, normalMap] = useLoader(TextureLoader,
+    ["albedo", "roughness", "normal"].map((channel) => `${import.meta.env.BASE_URL}field/${prefix}-${channel}.webp`));
   useLayoutEffect(() => {
-    meadowMap.colorSpace = SRGBColorSpace;
-    pathMap.colorSpace = SRGBColorSpace;
-    meadowMap.wrapS = meadowMap.wrapT = RepeatWrapping;
-    pathMap.wrapS = pathMap.wrapT = RepeatWrapping;
-    meadowMap.repeat.set(26, 26);
-    pathMap.repeat.set(2, 18);
-    meadowMap.needsUpdate = pathMap.needsUpdate = true;
-  }, [meadowMap, pathMap]);
+    map.colorSpace = SRGBColorSpace;
+    for (const texture of [map, roughnessMap, normalMap]) {
+      texture.wrapS = texture.wrapT = RepeatWrapping;
+      texture.repeat.set(repeatX, repeatY);
+      texture.anisotropy = 4;
+      texture.needsUpdate = true;
+    }
+  }, [map, roughnessMap, normalMap, repeatX, repeatY]);
+  return { map, roughnessMap, normalMap, normalScale: soilNormalStrength };
+}
+
+function Landscape({ lastZ, reduced, pit }: { lastZ: number; reduced: boolean; pit: { x: number; z: number } | null }) {
+  const meadowMaterial = useGroundMaterial("meadow", 26, 26);
+  const pathMaterial = useGroundMaterial("gravel-path", 2, 18);
   const geometry = useMemo(() => {
     const terrain = new PlaneGeometry(420, 420, reduced ? 48 : 90, reduced ? 48 : 90);
     terrain.rotateX(-Math.PI / 2);
@@ -469,10 +478,10 @@ function Landscape({ lastZ, reduced, pit }: { lastZ: number; reduced: boolean; p
 
   return <>
     <mesh geometry={geometry} receiveShadow>
-      <meshStandardMaterial map={meadowMap} vertexColors roughness={1} />
+      <meshStandardMaterial {...meadowMaterial} vertexColors roughness={1} />
     </mesh>
     <mesh geometry={road} position={[0, 0.035, -1]} receiveShadow>
-      <meshStandardMaterial map={pathMap} vertexColors roughness={1} />
+      <meshStandardMaterial {...pathMaterial} vertexColors roughness={1} />
     </mesh>
     <mesh rotation-x={-Math.PI / 2} position={[0, 0.04, 0]} receiveShadow>
       <planeGeometry args={[34, 2.7]} />
@@ -839,19 +848,7 @@ function CropPlot({
   const spec = cropSpec(kind, reduced);
   const count = spec.rows * spec.along;
   const vigor = canopyFraction === undefined ? 1 : Math.sqrt(canopyFraction);
-  const normalMap = useLoader(TextureLoader, `${import.meta.env.BASE_URL}field/brown-mud-normal.webp`);
-  const loamMap = useLoader(TextureLoader, `${import.meta.env.BASE_URL}field/loam-color.svg`);
-  useLayoutEffect(() => {
-    loamMap.colorSpace = SRGBColorSpace;
-    loamMap.wrapS = RepeatWrapping;
-    loamMap.wrapT = RepeatWrapping;
-    loamMap.repeat.set(6, 4);
-    loamMap.needsUpdate = true;
-    normalMap.wrapS = RepeatWrapping;
-    normalMap.wrapT = RepeatWrapping;
-    normalMap.repeat.set(9, 7);
-    normalMap.needsUpdate = true;
-  }, [normalMap, loamMap]);
+  const soilMaterial = useGroundMaterial("brown-mud", 6, 4);
   const stalk = useRef<InstancedMesh>(null);
   const leafA = useRef<InstancedMesh>(null);
   const leafB = useRef<InstancedMesh>(null);
@@ -944,11 +941,11 @@ function CropPlot({
   return <group position={[plot.x, 0, plot.z]}>
     {!cutaway && <mesh rotation-x={-Math.PI / 2} position={[0, 0.02, 0]} receiveShadow onClick={select}>
       <planeGeometry args={[plotWidth, plotDepth]} />
-      <meshStandardMaterial color={soil} map={loamMap} normalMap={normalMap} normalScale={soilNormalStrength} roughness={1} />
+      <meshStandardMaterial color={soil} {...soilMaterial} roughness={1} />
     </mesh>}
     {cutaway && <mesh rotation-x={-Math.PI / 2} position={[0, 0.025, -4.7]} receiveShadow onClick={select}>
       <planeGeometry args={[plotWidth, 8.4]} />
-      <meshStandardMaterial color={soil} map={loamMap} normalMap={normalMap} normalScale={soilNormalStrength} roughness={1} />
+      <meshStandardMaterial color={soil} {...soilMaterial} roughness={1} />
     </mesh>}
     {kind === "maize" && <instancedMesh ref={blades} args={[ridgeGeo, undefined, spec.rows]} raycast={() => null}>
       <meshStandardMaterial color="#5a4030" roughness={1} />
@@ -1160,26 +1157,27 @@ function SoilCutaway({
 }
 
 function Roots({ kind, limit, faceZ, vigor }: { kind: CropKind; limit: number; faceZ: number; vigor: number }) {
-  const z = faceZ + 0.12;
+  // A schematic section annotation: foreground soil must not hide enabled roots.
+  const z = faceZ + 0.35;
   const bone = "#e4d2b4";
   if (kind === "unmodeled") return null;
   if (kind === "turmeric") {
-    return <group>
+    return <group renderOrder={2}>
       {Array.from({ length: 5 }, (_, index) => {
         const x = (index - 2) * 3.6;
         return <group key={index} position={[x, -0.55, z]}>
           {limit > 0.5 && <mesh rotation-z={Math.PI / 2}>
             <cylinderGeometry args={[0.11, 0.14, 1.15, 6]} />
-            <meshStandardMaterial color="#d0893a" roughness={0.7} />
+            <meshStandardMaterial depthTest={false} depthWrite={false} color="#d0893a" roughness={0.7} />
           </mesh>}
           {limit > 0.9 && <>
             <mesh position={[0.2, -0.45, 0]}>
               <cylinderGeometry args={[0.02, 0.012, 0.7, 4]} />
-              <meshStandardMaterial color={bone} />
+              <meshStandardMaterial depthTest={false} depthWrite={false} color={bone} />
             </mesh>
             <mesh position={[-0.25, -0.4, 0]} rotation-z={0.4}>
               <cylinderGeometry args={[0.018, 0.01, 0.55, 4]} />
-              <meshStandardMaterial color={bone} />
+              <meshStandardMaterial depthTest={false} depthWrite={false} color={bone} />
             </mesh>
           </>}
         </group>;
@@ -1189,13 +1187,13 @@ function Roots({ kind, limit, faceZ, vigor }: { kind: CropKind; limit: number; f
   if (kind === "wheat" || kind === "millet") {
     const reach = Math.min(limit - 0.15, (kind === "millet" ? 1.15 : 0.95) * vigor);
     if (reach < 0.25) return null;
-    return <group>
+    return <group renderOrder={2}>
       {Array.from({ length: 18 }, (_, index) => {
         const x = (index - 8.5) * 1.15;
         const lean = (hash(index + 4) - 0.5) * 0.5;
         return <mesh key={index} position={[x, -reach / 2, z]} rotation-z={lean}>
           <cylinderGeometry args={[0.028, 0.014, reach, 4]} />
-          <meshStandardMaterial color={bone} />
+          <meshStandardMaterial depthTest={false} depthWrite={false} color={bone} />
         </mesh>;
       })}
     </group>;
@@ -1203,22 +1201,22 @@ function Roots({ kind, limit, faceZ, vigor }: { kind: CropKind; limit: number; f
   const rootDepth = { orchard: 1.6, maize: 2.85, okra: 1.45, rice: 0.9, tomato: 1.2 }[kind];
   const reach = Math.min(limit - 0.12, rootDepth * vigor);
   if (reach < 0.3) return null;
-  return <group>
+  return <group renderOrder={2}>
     {Array.from({ length: kind === "orchard" ? 4 : 6 }, (_, index) => {
       const x = (index - (kind === "orchard" ? 1.5 : 2.5)) * (kind === "orchard" ? 4.2 : 3.35);
       return <group key={index} position={[x, 0, z]}>
         <mesh position={[0, -reach / 2, 0]}>
           <cylinderGeometry args={[kind === "orchard" ? 0.09 : 0.07, 0.02, reach, 5]} />
-          <meshStandardMaterial color={bone} />
+          <meshStandardMaterial depthTest={false} depthWrite={false} color={bone} />
         </mesh>
         {reach > 0.8 && <>
           <mesh position={[-0.28, -0.55, 0]} rotation-z={0.9}>
             <cylinderGeometry args={[0.02, 0.01, 0.7, 4]} />
-            <meshStandardMaterial color={bone} />
+            <meshStandardMaterial depthTest={false} depthWrite={false} color={bone} />
           </mesh>
           <mesh position={[0.32, -0.85, 0]} rotation-z={-0.85}>
             <cylinderGeometry args={[0.02, 0.01, 0.75, 4]} />
-            <meshStandardMaterial color={bone} />
+            <meshStandardMaterial depthTest={false} depthWrite={false} color={bone} />
           </mesh>
         </>}
       </group>;
