@@ -29,6 +29,7 @@ AMBIGUOUS_CATEGORIES: dict[str, list[str]] = {
     # Vernacular chilli terms are not species-specific.
     "chilli": ["Chilli Pepper (Capsicum annuum)", "African Chilli (Capsicum frutescens)"],
     "chili": ["Chilli Pepper (Capsicum annuum)", "African Chilli (Capsicum frutescens)"],
+    "chilli pepper": ["Chilli Pepper (Capsicum annuum)", "African Chilli (Capsicum frutescens)"],
     "mirchi": ["Chilli Pepper (Capsicum annuum)", "African Chilli (Capsicum frutescens)"],
     "मिर्च": ["Chilli Pepper (Capsicum annuum)", "African Chilli (Capsicum frutescens)"],
     "ಮೆಣಸಿನಕಾಯಿ": ["Chilli Pepper (Capsicum annuum)", "African Chilli (Capsicum frutescens)"],

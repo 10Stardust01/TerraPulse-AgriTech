@@ -83,7 +83,7 @@ def test_crop_names_and_aliases_are_unique():
 
 
 def test_unqualified_chilli_requires_confirmation():
-    for query in ("chilli", "chili", "mirchi", "मिर्च", "ಮೆಣಸಿನಕಾಯಿ"):
+    for query in ("chilli", "chili", "chilli pepper", "mirchi", "मिर्च", "ಮೆಣಸಿನಕಾಯಿ"):
         result = CropLensResolver().resolve(query)
         assert result.status == ResolutionStatus.AMBIGUOUS
         assert {c.canonical_name for c in result.candidates} == {

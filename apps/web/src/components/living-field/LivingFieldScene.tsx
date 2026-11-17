@@ -135,7 +135,7 @@ export function LivingFieldScene({
             <span>{depthLabel}</span>
           </label>
           <button type="button" aria-pressed={showRoots} onClick={() => setShowRoots((value) => !value)}>Roots</button>
-          <button type="button" aria-pressed={showMoisture} onClick={() => setShowMoisture((value) => !value)}>Moisture</button>
+          {scenario.illustrative && <button type="button" aria-pressed={showMoisture} onClick={() => setShowMoisture((value) => !value)}>Illustrative moisture</button>}
         </div>}
         {canvas && <div className="lf-camera" role="group" aria-label="Camera controls">
           <button type="button" onClick={() => { setMode("farm"); changeCamera("overview"); }}>Farm overview</button>
@@ -148,7 +148,9 @@ export function LivingFieldScene({
           {layout.map((plot) => <option key={plot.id} value={plot.id}>{plot.label}</option>)}
         </select></label>
         <span>{canvas && mode === "soil"
-          ? "Illustrative cutaway of this plot. Depth, roots and moisture shading are schematic."
+          ? scenario.illustrative
+            ? "Illustrative cutaway. Depth, roots and water bands are schematic."
+            : "Schematic cutaway. Water bands are hidden until supported volumetric soil evidence is available."
           : canvas ? "Drag to orbit · scroll or pinch to zoom · two fingers to pan"
           : unavailable && mode !== "soil" ? "3D unavailable · plot selection works in 2D"
           : "Illustrative farm geometry"}</span>

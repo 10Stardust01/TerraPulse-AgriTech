@@ -851,7 +851,7 @@ function CropPlot({
       grass.instanceMatrix.needsUpdate = true;
       grass.computeBoundingSphere();
     }
-  }, [count, cutaway, kind, plot.index, side, spec.along, spec.alongGap, spec.rowGap, spec.rows, vigor]);
+  }, [colorSide, count, cutaway, kind, plot.index, spec.along, spec.alongGap, spec.rowGap, spec.rows, vigor]);
 
   const soil = colorSide === "alternative" ? "#4a3424" : "#6b5138";
   const tint = active ? sideColors[side] : "#c8b48a";
