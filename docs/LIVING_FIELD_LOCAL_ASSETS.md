@@ -10,8 +10,8 @@ maps; loam combines with the previously verified Poly Haven CC0
 to prevent stretching. Grass uses two crossed, alpha-tested planes
 per tuft, drawn with instancing; reduced-quality mode stays at 80 tufts.
 
-SVG 512×512 assets use deterministic shapes and tile-stitched noise
-filters; no runtime call to Poly Haven, ambientCG or an LLM. The SVGs
+SVG 512×512 assets use deterministic shapes, a flat repeat-safe base
+and tile-stitched noise filters; no runtime call to Poly Haven, ambientCG or an LLM. The SVGs
 are authored project assets, **not photoscanned photographic PBR sets**,
 so do not claim a photorealistic material library is finished.
 
@@ -42,3 +42,9 @@ including the soil cutaway and reduced-quality toggle.
 Check SVG filter rasterization in Chromium/Safari/WebGL: if a device
 rejects an SVG material, replace it with a pre-rasterized local
 WebP/PNG derivative rather than shipping a broken scene.
+
+## Local asset manifest
+
+`apps/web/public/field/ASSET_MANIFEST.json` records each authored asset's
+role, type, provenance and offline-loading property. It is intentionally
+small and does not claim the source SVGs are photographic PBR materials.

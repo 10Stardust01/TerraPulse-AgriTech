@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "generatedFor": "TerraPulse Living Field",
+  "assets": {
+    "loam-color.svg": {
+      "kind": "color",
+      "source": "self-authored-terrapulse",
+      "role": "cultivated plot soil albedo",
+      "remoteRuntimeDependency": false,
+      "colorSpace": "sRGB",
+      "size": [
+        512,
+        512
+      ]
+    },
+    "meadow-color.svg": {
+      "kind": "color",
+      "source": "self-authored-terrapulse",
+      "role": "surrounding farm terrain albedo",
+      "remoteRuntimeDependency": false,
+      "colorSpace": "sRGB",
+      "size": [
+        512,
+        512
+      ]
+    },
+    "gravel-path-color.svg": {
+      "kind": "color",
+      "source": "self-authored-terrapulse",
+      "role": "farm lane gravel and soil albedo",
+      "remoteRuntimeDependency": false,
+      "colorSpace": "sRGB",
+      "size": [
+        512,
+        512
+      ]
+    },
+    "grass-cutout.svg": {
+      "kind": "alpha-cutout",
+      "source": "self-authored-terrapulse",
+      "role": "crossed instanced vegetation cards",
+      "remoteRuntimeDependency": false,
+      "colorSpace": "sRGB",
+      "size": [
+        512,
+        512
+      ]
+    }
+  },
+  "externalNormalMap": {
+    "path": "brown-mud-normal.webp",
+    "source": "Poly Haven Brown Mud 03",
+    "license": "CC0-1.0",
+    "attribution": "ATTRIBUTION.md"
+  }
+}
