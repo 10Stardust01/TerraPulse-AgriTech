@@ -1,4 +1,4 @@
-export type FieldPlot = { id: string; label: string; cropName?: string };
+export type FieldPlot = { id: string; label: string; cropName?: string; cropId?: string };
 export type FieldLayout = FieldPlot & { x: number; z: number; index: number };
 export type FieldSide = "original" | "alternative";
 

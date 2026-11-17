@@ -48,7 +48,25 @@ const hash = (seed: number) => {
   return value - Math.floor(value);
 };
 
-export function cropKind(label: string): CropKind {
+/** Canonical IDs drive persisted-farm geometry. Labels are for illustrative examples only.
+ * Existing curated crop UUIDs are never remapped; new UUIDv5 crop identities are stable.
+ * Crops without species-specific geometry intentionally render as unmodeled.
+ */
+const CROP_ID_VISUAL_KINDS: Readonly<Record<string, CropKind>> = {
+  "00000000-0000-0000-0000-000000000003": "turmeric",
+  "00000000-0000-0000-0000-000000000010": "maize",
+  "00000000-0000-0000-0000-000000000020": "wheat",
+  "00000000-0000-0000-0000-000000000031": "millet",
+  "00000000-0000-0000-0000-000000000032": "millet",
+  "00000000-0000-0000-0000-000000000033": "millet",
+  "00000000-0000-0000-0000-000000000060": "okra",
+  "3385c9da-85f7-514a-a091-9e1a3198c501": "rice",
+  "a08625b8-3988-540a-9415-19043c72781a": "tomato",
+};
+
+export function cropKind(label: string, cropId?: string): CropKind {
+  // Do not infer a persisted farm crop from a mutable display name.
+  if (cropId) return CROP_ID_VISUAL_KINDS[cropId.toLowerCase()] ?? "unmodeled";
   const text = label.toLowerCase();
   if (text.includes("maize") || text.includes("corn")) return "maize";
   if (text.includes("wheat")) return "wheat";
@@ -804,7 +822,7 @@ function CropPlot({
   illustrative?: boolean;
   onSelect: Props["onSelect"];
 }) {
-  const kind = cropKind(plot.cropName ?? plot.label);
+  const kind = cropKind(plot.cropName ?? plot.label, plot.cropId);
   const colorSide = illustrative ? side : "original";
   const spec = cropSpec(kind, reduced);
   const count = spec.rows * spec.along;
@@ -1081,7 +1099,7 @@ function SoilCutaway({
   illustrative?: boolean;
   onSelect: Props["onSelect"];
 }) {
-  const kind = cropKind(plot.cropName ?? plot.label);
+  const kind = cropKind(plot.cropName ?? plot.label, plot.cropId);
   const shown = SOIL_LAYERS.slice(0, Math.max(2, Math.min(SOIL_LAYERS.length, soilDepth + 1)));
   let depth = 0;
   const layers = shown.map((layer) => {

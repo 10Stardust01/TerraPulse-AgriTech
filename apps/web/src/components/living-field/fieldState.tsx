@@ -56,6 +56,7 @@ export function useFarmPlots(farmId: string, plotId: string) {
       if (!current || farm.farmId !== farmId) return;
       setResult({ farmId, plots: farm.plots.map((plot, index) => ({
         id: plot.plotId,
+        cropId: plot.cropId,
         cropName: plot.cropCanonicalName || "",
         label: plot.management?.plotName || (plot.cropCanonicalName || "Plot") + " · " + (index + 1),
       })) });
