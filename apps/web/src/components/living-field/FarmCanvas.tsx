@@ -11,6 +11,7 @@ import {
   Object3D,
   PlaneGeometry,
   RepeatWrapping,
+  SRGBColorSpace,
   ShaderMaterial,
   Shape,
   ShapeGeometry,
@@ -354,6 +355,17 @@ function Atmosphere() {
 }
 
 function Landscape({ lastZ, reduced, pit }: { lastZ: number; reduced: boolean; pit: { x: number; z: number } | null }) {
+  const meadowMap = useLoader(TextureLoader, `${import.meta.env.BASE_URL}field/meadow-color.svg`);
+  const pathMap = useLoader(TextureLoader, `${import.meta.env.BASE_URL}field/gravel-path-color.svg`);
+  useLayoutEffect(() => {
+    meadowMap.colorSpace = SRGBColorSpace;
+    pathMap.colorSpace = SRGBColorSpace;
+    meadowMap.wrapS = meadowMap.wrapT = RepeatWrapping;
+    pathMap.wrapS = pathMap.wrapT = RepeatWrapping;
+    meadowMap.repeat.set(26, 26);
+    pathMap.repeat.set(2, 18);
+    meadowMap.needsUpdate = pathMap.needsUpdate = true;
+  }, [meadowMap, pathMap]);
   const geometry = useMemo(() => {
     const terrain = new PlaneGeometry(420, 420, reduced ? 48 : 90, reduced ? 48 : 90);
     terrain.rotateX(-Math.PI / 2);
@@ -457,10 +469,10 @@ function Landscape({ lastZ, reduced, pit }: { lastZ: number; reduced: boolean; p
 
   return <>
     <mesh geometry={geometry} receiveShadow>
-      <meshStandardMaterial vertexColors roughness={1} />
+      <meshStandardMaterial map={meadowMap} vertexColors roughness={1} />
     </mesh>
     <mesh geometry={road} position={[0, 0.035, -1]} receiveShadow>
-      <meshStandardMaterial vertexColors roughness={1} />
+      <meshStandardMaterial map={pathMap} vertexColors roughness={1} />
     </mesh>
     <mesh rotation-x={-Math.PI / 2} position={[0, 0.04, 0]} receiveShadow>
       <planeGeometry args={[34, 2.7]} />
@@ -828,12 +840,18 @@ function CropPlot({
   const count = spec.rows * spec.along;
   const vigor = canopyFraction === undefined ? 1 : Math.sqrt(canopyFraction);
   const normalMap = useLoader(TextureLoader, `${import.meta.env.BASE_URL}field/brown-mud-normal.webp`);
+  const loamMap = useLoader(TextureLoader, `${import.meta.env.BASE_URL}field/loam-color.svg`);
   useLayoutEffect(() => {
+    loamMap.colorSpace = SRGBColorSpace;
+    loamMap.wrapS = RepeatWrapping;
+    loamMap.wrapT = RepeatWrapping;
+    loamMap.repeat.set(6, 4);
+    loamMap.needsUpdate = true;
     normalMap.wrapS = RepeatWrapping;
     normalMap.wrapT = RepeatWrapping;
     normalMap.repeat.set(9, 7);
     normalMap.needsUpdate = true;
-  }, [normalMap]);
+  }, [normalMap, loamMap]);
   const stalk = useRef<InstancedMesh>(null);
   const leafA = useRef<InstancedMesh>(null);
   const leafB = useRef<InstancedMesh>(null);
@@ -926,11 +944,11 @@ function CropPlot({
   return <group position={[plot.x, 0, plot.z]}>
     {!cutaway && <mesh rotation-x={-Math.PI / 2} position={[0, 0.02, 0]} receiveShadow onClick={select}>
       <planeGeometry args={[plotWidth, plotDepth]} />
-      <meshStandardMaterial color={soil} normalMap={normalMap} normalScale={soilNormalStrength} roughness={1} />
+      <meshStandardMaterial color={soil} map={loamMap} normalMap={normalMap} normalScale={soilNormalStrength} roughness={1} />
     </mesh>}
     {cutaway && <mesh rotation-x={-Math.PI / 2} position={[0, 0.025, -4.7]} receiveShadow onClick={select}>
       <planeGeometry args={[plotWidth, 8.4]} />
-      <meshStandardMaterial color={soil} normalMap={normalMap} normalScale={soilNormalStrength} roughness={1} />
+      <meshStandardMaterial color={soil} map={loamMap} normalMap={normalMap} normalScale={soilNormalStrength} roughness={1} />
     </mesh>}
     {kind === "maize" && <instancedMesh ref={blades} args={[ridgeGeo, undefined, spec.rows]} raycast={() => null}>
       <meshStandardMaterial color="#5a4030" roughness={1} />
@@ -1208,9 +1226,18 @@ function Roots({ kind, limit, faceZ, vigor }: { kind: CropKind; limit: number; f
   </group>;
 }
 
+const grassTuftPlane = new PlaneGeometry(0.78, 0.86);
+grassTuftPlane.translate(0, 0.43, 0);
+
+/** Alpha-clipped instanced foliage avoids opaque cone-shaped grass placeholders. */
 function GrassTufts({ reduced }: { reduced: boolean }) {
   const count = reduced ? 80 : 180;
   const ref = useRef<InstancedMesh>(null);
+  const cutout = useLoader(TextureLoader, `${import.meta.env.BASE_URL}field/grass-cutout.svg`);
+  useLayoutEffect(() => {
+    cutout.colorSpace = SRGBColorSpace;
+    cutout.needsUpdate = true;
+  }, [cutout]);
   const spots = useMemo(() => Array.from({ length: count }, (_, index) => {
     const band = index % 3;
     const x = band === 0 ? 6 + hash(index) * 22 : band === 1 ? -34 + hash(index + 2) * 8 : 28 + hash(index + 5) * 8;
@@ -1223,20 +1250,22 @@ function GrassTufts({ reduced }: { reduced: boolean }) {
     const object = new Object3D();
     const color = new Color();
     spots.forEach((spot, index) => {
-      object.position.set(spot.x, 0.22, spot.z);
-      object.rotation.set(0, hash(index) * Math.PI, 0);
-      object.scale.set(spot.scale, spot.scale * (0.8 + hash(index + 6)), spot.scale);
-      object.updateMatrix();
-      mesh.setMatrixAt(index, object.matrix);
-      mesh.setColorAt(index, color.set(hash(index + 7) > 0.5 ? "#4e8a3e" : "#6a9a48"));
+      for (let crossing = 0; crossing < 2; crossing++) {
+        object.position.set(spot.x, 0.02, spot.z);
+        object.rotation.set(0, hash(index) * Math.PI + crossing * Math.PI / 2, 0);
+        object.scale.set(spot.scale, spot.scale * (0.8 + hash(index + 6)), spot.scale);
+        object.updateMatrix();
+        const instance = index * 2 + crossing;
+        mesh.setMatrixAt(instance, object.matrix);
+        mesh.setColorAt(instance, color.set(hash(index + 7) > 0.5 ? "#7bab67" : "#669d61"));
+      }
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
   }, [spots]);
-  return <instancedMesh ref={ref} args={[undefined, undefined, count]} raycast={() => null}>
-    <coneGeometry args={[0.16, 0.55, 4]} />
-    <meshStandardMaterial roughness={0.9} />
+  return <instancedMesh ref={ref} args={[grassTuftPlane, undefined, count * 2]} raycast={() => null}>
+    <meshStandardMaterial map={cutout} alphaTest={0.42} side={DoubleSide} roughness={0.95} />
   </instancedMesh>;
 }
 

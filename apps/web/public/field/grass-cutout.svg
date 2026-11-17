@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>TerraPulse original cutout foliage card</title>
+  <defs>
+    <linearGradient id="blade" x1="0" y1="1" x2=".3" y2="0">
+      <stop offset="0" stop-color="#cddda7"/>
+      <stop offset=".6" stop-color="#e2eec6"/>
+      <stop offset="1" stop-color="#f7ffde"/>
+    </linearGradient>
+  </defs>
+  <path d="M252 503C211 340 149 186 52 80C141 177 229 275 261 502Z" fill="url(#blade)"/>
+  <path d="M264 502C271 367 335 182 437 36C386 198 303 386 278 502Z" fill="url(#blade)"/>
+  <path d="M259 503C227 387 217 203 254 31C259 226 278 377 276 503Z" fill="url(#blade)"/>
+  <path d="M261 501C215 409 143 335 75 307C160 338 236 420 274 503Z" fill="url(#blade)"/>
+  <path d="M271 501C314 390 373 326 456 279C389 344 314 428 284 503Z" fill="url(#blade)"/>
+  <path d="M263 504C255 465 226 429 192 411C242 426 273 467 281 504Z" fill="#c1d6a5"/>
+</svg>
