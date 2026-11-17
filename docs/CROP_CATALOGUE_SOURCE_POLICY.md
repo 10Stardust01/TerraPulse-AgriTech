@@ -3,7 +3,7 @@
 ## Scope of this slice
 
 The existing 10 registered crops retain their UUIDs and existing science gates.
-An additional 32 common Indian crop identities are available offline for
+An additional 33 common Indian crop identities are available offline for
 onboarding and alias resolution. Their identifiers are deterministic UUIDv5
 values based on the scientific name; no migrations or network access are
 needed to register their plots. The new records are **identity/ecology-only**:
@@ -68,3 +68,14 @@ Adding a name or an AquaCrop-OSPy default does NOT upgrade levels 2 or 3.
 - The original GitHub repository, its `main`, production environment and
   saved farms are unaffected. All work stays on the independent completion
   feature branch.
+
+## Initial individually checked taxon references
+Direct GBIF accepted-taxon links were located for seven species: rice,
+tomato, potato, groundnut, pigeon pea, Capsicum annuum and
+Capsicum frutescens. They are traceable source links, not bulk API
+verification results or evidence of local crop/variety accuracy.
+Automatic use of taxon links for simulation is forbidden.
+
+Generic chilli/mirchi labels now require species confirmation. The existing
+Capsicum annuum identity remains stable for existing farm records; the new
+Capsicum frutescens identity is separate.

@@ -26,6 +26,12 @@ AMBIGUOUS_CATEGORIES: dict[str, list[str]] = {
     "pulse": ["Chickpea (Bengal Gram)", "Black Gram (Urad)", "Green Gram (Mung Bean)", "Pigeon Pea (Arhar)", "Lentil (Masoor)"],
     "pulses": ["Chickpea (Bengal Gram)", "Black Gram (Urad)", "Green Gram (Mung Bean)", "Pigeon Pea (Arhar)", "Lentil (Masoor)"],
     "mustard": ["Indian Mustard", "White Mustard"],
+    # Vernacular chilli terms are not species-specific.
+    "chilli": ["Chilli Pepper (Capsicum annuum)", "African Chilli (Capsicum frutescens)"],
+    "chili": ["Chilli Pepper (Capsicum annuum)", "African Chilli (Capsicum frutescens)"],
+    "mirchi": ["Chilli Pepper (Capsicum annuum)", "African Chilli (Capsicum frutescens)"],
+    "मिर्च": ["Chilli Pepper (Capsicum annuum)", "African Chilli (Capsicum frutescens)"],
+    "ಮೆಣಸಿನಕಾಯಿ": ["Chilli Pepper (Capsicum annuum)", "African Chilli (Capsicum frutescens)"],
     "ಕಾಳು": ["Chickpea (Bengal Gram)", "Black Gram (Urad)"],
     "ದಾಲ್": ["Chickpea (Bengal Gram)", "Black Gram (Urad)"],
     "ಬೇಳೆ": ["Chickpea (Bengal Gram)", "Black Gram (Urad)"],

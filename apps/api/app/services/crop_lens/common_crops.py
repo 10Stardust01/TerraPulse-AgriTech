@@ -40,4 +40,5 @@ COMMON_CROP_IDENTITIES: list[tuple[str, str, str, list[str]]] = [
     ("Sweet Potato", "Ipomoea batatas", "Convolvulaceae", ["sweet potato","shakarkand","शकरकंद","ಸಿಹಿ ಗೆಣಸು"]),
     ("Coffee (Coffea genus)", "Coffea", "Rubiaceae", ["coffee","ಕಾಫಿ","कॉफी"]),
     ("Tea", "Camellia sinensis", "Theaceae", ["tea","chai","चाय"]),
+    ("African Chilli (Capsicum frutescens)", "Capsicum frutescens", "Solanaceae", ["african chilli", "capsicum frutescens"]),
 ]

@@ -502,6 +502,17 @@ CROP_REGISTRY: list[CropRecord] = [
 ]
 
 
+# Accepted-taxon pages reviewed individually; never confer modelling eligibility.
+_GBIF_REVIEWED_TAXON_PAGES: dict[str, tuple[str, str]] = {
+    "Oryza sativa": ("6SZF3", "Accepted species: Asian rice"),
+    "Solanum lycopersicum": ("4Y369", "Accepted species: tomato"),
+    "Solanum tuberosum": ("4Y4K6", "Accepted species: potato"),
+    "Arachis hypogaea": ("G2TD", "Accepted species: groundnut"),
+    "Cajanus cajan": ("PBHS", "Accepted species: pigeon pea"),
+    "Capsicum annuum": ("QT4R", "Accepted species: Capsicum annuum"),
+    "Capsicum frutescens": ("QT6C", "Accepted species: Capsicum frutescens"),
+}
+
 # Offline identification coverage: new entries are NOT farm simulation profiles.
 # Existing ten canonical UUIDs remain unchanged, including farms already in Neon.
 CROP_REGISTRY.extend(
@@ -511,7 +522,14 @@ CROP_REGISTRY.extend(
         scientific_name=scientific_name,
         family=family,
         aliases=aliases,
-        external_references=[],
+        external_references=[
+            ExternalReference(
+                source_name="GBIF",
+                identifier=_GBIF_REVIEWED_TAXON_PAGES[scientific_name][0],
+                uri="https://www.gbif.org/taxon/" + _GBIF_REVIEWED_TAXON_PAGES[scientific_name][0],
+                description=_GBIF_REVIEWED_TAXON_PAGES[scientific_name][1],
+            )
+        ] if scientific_name in _GBIF_REVIEWED_TAXON_PAGES else [],
         selected_engine="identity/ecology-only",
         engine_version="1.0",
         supported_outputs=[],
