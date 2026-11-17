@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, NAMESPACE_URL, uuid5
 
 from app.contracts import C7ModelCapability, Provenance
 
@@ -499,6 +499,35 @@ CROP_REGISTRY: list[CropRecord] = [
         ],
     ),
 ]
+
+
+# Offline identification coverage: new entries are NOT farm simulation profiles.
+# Existing ten canonical UUIDs remain unchanged, including farms already in Neon.
+from app.services.crop_lens.common_crops import COMMON_CROP_IDENTITIES
+
+CROP_REGISTRY.extend(
+    CropRecord(
+        crop_id=uuid5(NAMESPACE_URL, "urn:terrapulse:crop:" + scientific_name.lower()),
+        canonical_name=canonical_name,
+        scientific_name=scientific_name,
+        family=family,
+        aliases=aliases,
+        external_references=[],
+        selected_engine="identity/ecology-only",
+        engine_version="1.0",
+        supported_outputs=[],
+        model_parameters={},
+        parameter_sources=[],
+        parameter_versions=[],
+        known_limitations=[
+            "This is a crop identity candidate, not a locally validated botanical identification.",
+            "No farm-scale AquaCrop or FAO-56 simulation is enabled for this crop.",
+            "Confirm species or cultivar before using variety-specific recommendations.",
+        ],
+        provenance_references=[],
+    )
+    for canonical_name, scientific_name, family, aliases in COMMON_CROP_IDENTITIES
+)
 
 
 def get_crop_by_id(crop_id: UUID) -> CropRecord | None:
