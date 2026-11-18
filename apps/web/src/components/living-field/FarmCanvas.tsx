@@ -6,7 +6,6 @@ import {
   ConeGeometry,
   CylinderGeometry,
   DoubleSide,
-  Group,
   InstancedMesh,
   Object3D,
   PlaneGeometry,
@@ -22,7 +21,7 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { Sky } from "three/addons/objects/Sky.js";
-import { FieldLayout, FieldSide, plotDepth, plotWidth, sideColors } from "./fieldLayout";
+import { FieldBounds, FieldLayout, FieldSide, fieldBounds, plotDepth, plotWidth, sideColors } from "./fieldLayout";
 
 type ViewMode = "farm" | "soil";
 type CameraView = "overview" | "focus" | "ground";
@@ -80,10 +79,11 @@ export function cropKind(label: string, cropId?: string): CropKind {
   return "unmodeled";
 }
 
-function terrainHeight(x: number, z: number, lastZ: number) {
-  const distance = Math.max(Math.abs(x) - 36, -z - 28, z - lastZ - 18, 0);
-  const wave = 3.4 * Math.sin(x * 0.046 + z * 0.021) + 4.6 * Math.cos(z * 0.03 - x * 0.013);
-  return Math.min(1, distance / 68) * (2.2 + Math.max(0, wave));
+/** Subtle edge relief; no exaggerated or unsupported mountain terrain. */
+function terrainHeight(x: number, z: number, b: FieldBounds) {
+  const outside = Math.max(b.minX - 7 - x, x - b.maxX - 7, b.minZ - 7 - z, z - b.maxZ - 7, 0);
+  return Math.min(1, outside / 26) * Math.max(0,
+    0.38 + 0.14 * Math.sin(x * 0.075 + z * 0.052) + 0.11 * Math.cos(z * 0.11 - x * 0.035));
 }
 
 const maizeStalk = new CylinderGeometry(0.055, 0.085, 2.7, 6);
@@ -216,7 +216,7 @@ function cropSpec(kind: CropKind, reduced: boolean) {
 }
 
 function CameraRig({ layout, selected, cameraCommand, mode }: Props) {
-  const { camera, gl, invalidate } = useThree();
+  const { camera, gl, invalidate, size } = useThree();
   const controlsRef = useRef<OrbitControls | null>(null);
   const moving = useRef(false);
   const first = useRef(true);
@@ -224,7 +224,7 @@ function CameraRig({ layout, selected, cameraCommand, mode }: Props) {
   const target = useRef(new Vector3());
   const modeRef = useRef(mode);
   const selectedRef = useRef(selected);
-  const lastZ = layout[layout.length - 1].z;
+  const bounds = useMemo(() => fieldBounds(layout), [layout]);
   modeRef.current = mode;
   selectedRef.current = selected;
 
@@ -238,8 +238,8 @@ function CameraRig({ layout, selected, cameraCommand, mode }: Props) {
     const change = () => {
       const soil = modeRef.current === "soil";
       const plot = selectedRef.current;
-      const x = Math.max(-48, Math.min(48, controls.target.x));
-      const z = Math.max(-40, Math.min(lastZ + 30, controls.target.z));
+      const x = Math.max(bounds.minX - 8, Math.min(bounds.maxX + 8, controls.target.x));
+      const z = Math.max(bounds.minZ - 8, Math.min(bounds.maxZ + 8, controls.target.z));
       const y = soil
         ? Math.max(-3.4, Math.min(2.2, controls.target.y))
         : Math.max(0, Math.min(2.4, controls.target.y));
@@ -260,7 +260,7 @@ function CameraRig({ layout, selected, cameraCommand, mode }: Props) {
       controlsRef.current = null;
       first.current = true;
     };
-  }, [camera, gl, invalidate, lastZ]);
+  }, [camera, gl, invalidate, bounds.minX, bounds.maxX, bounds.minZ, bounds.maxZ]);
 
   useEffect(() => {
     const controls = controlsRef.current;
@@ -276,21 +276,25 @@ function CameraRig({ layout, selected, cameraCommand, mode }: Props) {
       controls.maxPolarAngle = Math.PI * 0.62;
     } else if (ground) {
       target.current.set(selected.x, 1.25, selected.z);
-      position.current.set(0.15, 1.7, selected.z + plotDepth / 2 + 3.4);
+      position.current.set(selected.x + 0.15, 1.7, selected.z + plotDepth / 2 + 3.4);
       controls.minDistance = 2.4;
       controls.maxDistance = 80;
       controls.maxPolarAngle = Math.PI * 0.49;
     } else if (focus) {
       target.current.set(selected.x, 1.3, selected.z);
-      position.current.set(selected.x + 11, 7.5, selected.z + 13);
+      position.current.set(selected.x + 8, 8.8, selected.z + 11);
       controls.minDistance = 6;
       controls.maxDistance = 90;
       controls.maxPolarAngle = Math.PI * 0.48;
     } else {
-      target.current.set(0, 2.4, -9);
-      position.current.set(18, 9.2, 22);
+      // Keep the cultivated footprint visible on both wide and narrow screens.
+      const aspect = Math.max(0.35, size.width / Math.max(1, size.height));
+      const range = Math.max(24, Math.max(bounds.depth, bounds.width / aspect) * 1.12);
+      target.current.set(bounds.centerX, 0.8, bounds.centerZ);
+      position.current.set(bounds.centerX + range * 0.10,
+        range * 0.80, bounds.centerZ + range * 0.82);
       controls.minDistance = 8;
-      controls.maxDistance = 170;
+      controls.maxDistance = Math.max(70, range * 1.8);
       controls.maxPolarAngle = Math.PI * 0.47;
     }
     if (mode === "soil" || first.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -303,7 +307,7 @@ function CameraRig({ layout, selected, cameraCommand, mode }: Props) {
       moving.current = true;
     }
     invalidate();
-  }, [camera, cameraCommand, invalidate, mode, selected.x, selected.z]);
+  }, [camera, cameraCommand, invalidate, mode, selected.x, selected.z, bounds, size.width, size.height]);
 
   useFrame((_, delta) => {
     const controls = controlsRef.current;
@@ -372,11 +376,19 @@ function useGroundMaterial(prefix: string, repeatX: number, repeatY: number) {
   return { map, roughnessMap, normalMap, normalScale: soilNormalStrength };
 }
 
-function Landscape({ lastZ, reduced, pit }: { lastZ: number; reduced: boolean; pit: { x: number; z: number } | null }) {
-  const meadowMaterial = useGroundMaterial("meadow", 26, 26);
-  const pathMaterial = useGroundMaterial("gravel-path", 2, 18);
+function Landscape({ bounds, layout, reduced, pit, showPaths }: {
+  bounds: FieldBounds; layout: FieldLayout[]; reduced: boolean;
+  pit: { x: number; z: number } | null; showPaths: boolean;
+}) {
+  const groundWidth = Math.max(100, bounds.width + 84);
+  const groundDepth = Math.max(100, bounds.depth + 84);
+  const meadowMaterial = useGroundMaterial("meadow", Math.ceil(groundWidth / 9), Math.ceil(groundDepth / 9));
+  const pathMaterial = useGroundMaterial("gravel-path", 2, Math.max(3, Math.round(bounds.depth / 6)));
+  const columns = new Set(layout.map(p => p.x)).size;
+  const rows = [...new Set(layout.map(p => p.z))].sort((a,b) => a - b);
+  const crossingZ = rows.slice(1).map((value,index) => (value + rows[index]) / 2);
   const geometry = useMemo(() => {
-    const terrain = new PlaneGeometry(420, 420, reduced ? 48 : 90, reduced ? 48 : 90);
+    const terrain = new PlaneGeometry(groundWidth, groundDepth, reduced ? 36 : 72, reduced ? 36 : 72);
     terrain.rotateX(-Math.PI / 2);
     const vertices = terrain.getAttribute("position");
     const colors: number[] = [];
@@ -386,12 +398,13 @@ function Landscape({ lastZ, reduced, pit }: { lastZ: number; reduced: boolean; p
     const soil = new Color("#6a5136");
     const color = new Color();
     for (let index = 0; index < vertices.count; index++) {
-      const x = vertices.getX(index);
-      const z = vertices.getZ(index);
-      const y = terrainHeight(x, z, lastZ);
+      const x = vertices.getX(index) + bounds.centerX;
+      const z = vertices.getZ(index) + bounds.centerZ;
+      const y = terrainHeight(x, z, bounds);
       const inPit = pit && Math.abs(x - pit.x) < plotWidth * 0.55 && z > pit.z - 1.2 && z < pit.z + 13;
       vertices.setY(index, inPit ? -6.2 : y);
-      const worked = Math.abs(x) < 32 && z > -26 && z < lastZ + 12;
+      const worked = x > bounds.minX - 3 && x < bounds.maxX + 3
+        && z > bounds.minZ - 3 && z < bounds.maxZ + 3;
       const mix = 0.35 + 0.4 * Math.sin(x * 0.11 + z * 0.07) + 0.2 * hash(index);
       if (worked && y < 0.2) color.copy(soil).lerp(grass, 0.22 + 0.15 * hash(index + 4));
       else color.copy(grass).lerp(grassB, Math.min(1, Math.max(0, mix))).lerp(dry, Math.min(0.55, y / 10));
@@ -400,26 +413,25 @@ function Landscape({ lastZ, reduced, pit }: { lastZ: number; reduced: boolean; p
     terrain.setAttribute("color", vertices.clone());
     terrain.getAttribute("color").array.set(colors);
     terrain.computeVertexNormals();
+    terrain.translate(bounds.centerX, 0, bounds.centerZ);
     return terrain;
-  }, [lastZ, pit, reduced]);
+  }, [bounds, pit, reduced, groundWidth, groundDepth]);
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
   const trees = useMemo(() => {
     const list: { x: number; z: number; scale: number; pine: boolean }[] = [];
-    const target = reduced ? 28 : 64;
-    let guard = 0;
-    while (list.length < target && guard < 900) {
-      guard += 1;
-      const x = -70 + hash(guard * 3) * 140;
-      const z = -55 + hash(guard * 3 + 1) * 120;
-      const y = terrainHeight(x, z, lastZ);
-      if (y < 0.35) continue;
-      if (Math.abs(x) < 40 && z > -30 && z < lastZ + 16) continue;
-      list.push({ x, z, scale: 0.75 + hash(guard * 3 + 2) * 1.15, pine: hash(guard) > 0.45 });
+    const target = reduced ? 14 : 26;
+    for (let i = 0; i < target; i++) {
+      const edge = i % 4, along = hash(i * 3 + 2), offset = 10 + hash(i * 3 + 5) * 18;
+      const x = edge === 0 ? bounds.minX - offset : edge === 1 ? bounds.maxX + offset
+        : bounds.minX + along * bounds.width;
+      const z = edge === 2 ? bounds.minZ - offset : edge === 3 ? bounds.maxZ + offset
+        : bounds.minZ + along * bounds.depth;
+      list.push({ x, z, scale: 0.58 + hash(i * 3 + 7) * 0.42, pine: hash(i) > 0.58 });
     }
     return list;
-  }, [lastZ, reduced]);
+  }, [bounds, reduced]);
 
   const crowns = useRef<InstancedMesh>(null);
   const pines = useRef<InstancedMesh>(null);
@@ -432,7 +444,7 @@ function Landscape({ lastZ, reduced, pit }: { lastZ: number; reduced: boolean; p
     const object = new Object3D();
     const color = new Color();
     trees.forEach(({ x, z, scale, pine: isPine }, index) => {
-      const y = terrainHeight(x, z, lastZ);
+      const y = terrainHeight(x, z, bounds);
       object.rotation.set(0, hash(index + 9) * Math.PI, 0);
       object.position.set(x, y + 1.55 * scale, z);
       object.scale.set(isPine ? 0 : scale, isPine ? 0 : scale, isPine ? 0 : scale);
@@ -454,51 +466,29 @@ function Landscape({ lastZ, reduced, pit }: { lastZ: number; reduced: boolean; p
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.computeBoundingSphere();
     });
-  }, [trees, lastZ]);
+  }, [trees, bounds]);
 
   const road = useMemo(() => {
-    const plane = new PlaneGeometry(3.15, 76, 2, 36);
+    const plane = new PlaneGeometry(columns > 1 ? 2.4 : 1.8, bounds.depth + 10, 2, 24);
     plane.rotateX(-Math.PI / 2);
-    const vertices = plane.getAttribute("position");
-    const colors: number[] = [];
-    const light = new Color("#a4845c");
-    const dark = new Color("#6d5134");
-    const color = new Color();
-    for (let index = 0; index < vertices.count; index++) {
-      const x = vertices.getX(index);
-      color.copy(light).lerp(dark, hash(index + 3) * 0.65);
-      if (Math.abs(Math.abs(x) - 0.72) < 0.16) color.multiplyScalar(0.78);
-      colors.push(color.r, color.g, color.b);
-    }
-    plane.setAttribute("color", vertices.clone());
-    plane.getAttribute("color").array.set(colors);
     return plane;
-  }, []);
+  }, [bounds.depth, columns]);
   useEffect(() => () => road.dispose(), [road]);
 
   return <>
     <mesh geometry={geometry} receiveShadow>
       <meshStandardMaterial {...meadowMaterial} vertexColors roughness={1} />
     </mesh>
-    <mesh geometry={road} position={[0, 0.035, -1]} receiveShadow>
-      <meshStandardMaterial {...pathMaterial} vertexColors roughness={1} />
-    </mesh>
-    <mesh rotation-x={-Math.PI / 2} position={[0, 0.04, 0]} receiveShadow>
-      <planeGeometry args={[34, 2.7]} />
-      <meshStandardMaterial color="#8b6d49" roughness={1} />
-    </mesh>
-    <mesh rotation-x={-Math.PI / 2} position={[2, 0.04, -23.6]} receiveShadow>
-      <planeGeometry args={[30, 2.35]} />
-      <meshStandardMaterial color="#8d704c" roughness={1} />
-    </mesh>
-    <mesh rotation-x={-Math.PI / 2} position={[-2.15, 0.03, 2]} receiveShadow>
-      <planeGeometry args={[1.15, 62]} />
-      <meshStandardMaterial color="#4a7a3c" roughness={1} />
-    </mesh>
-    <mesh rotation-x={-Math.PI / 2} position={[2.15, 0.03, 2]} receiveShadow>
-      <planeGeometry args={[1.15, 62]} />
-      <meshStandardMaterial color="#528445" roughness={1} />
-    </mesh>
+    {showPaths && <mesh geometry={road}
+      position={[columns > 1 ? bounds.centerX : bounds.maxX + 2, 0.035, bounds.centerZ]} receiveShadow>
+      <meshStandardMaterial {...pathMaterial} roughness={1} />
+    </mesh>}
+    {showPaths && crossingZ.map(z => (
+      <mesh key={z} rotation-x={-Math.PI / 2} position={[bounds.centerX, 0.045, z]} receiveShadow>
+        <planeGeometry args={[bounds.width + 4, 1.9]} />
+        <meshStandardMaterial color="#96866d" roughness={1} />
+      </mesh>
+    ))}
     <instancedMesh ref={trunks} args={[undefined, undefined, trees.length]} castShadow>
       <cylinderGeometry args={[0.12, 0.2, 1.35, 6]} />
       <meshStandardMaterial color="#5a4632" roughness={0.9} />
@@ -511,316 +501,23 @@ function Landscape({ lastZ, reduced, pit }: { lastZ: number; reduced: boolean; p
       <coneGeometry args={[0.95, 2.8, 7]} />
       <meshStandardMaterial roughness={0.82} />
     </instancedMesh>
-    <YardTree position={[-24.5, 0, -23.2]} scale={1.35} />
-    <YardTree position={[29.5, 0, -16]} scale={1.15} />
-    <YardTree position={[18, 0, 22]} scale={0.95} />
   </>;
 }
 
-function YardTree({ position, scale }: { position: [number, number, number]; scale: number }) {
-  return <group position={position} scale={scale}>
-    <mesh position={[0, 0.9, 0]} castShadow>
-      <cylinderGeometry args={[0.16, 0.28, 1.8, 6]} />
-      <meshStandardMaterial color="#5c4634" roughness={0.9} />
+/** Compact utility station in the illustrative preview; no fabricated saved-farm equipment. */
+function PumpStation({ bounds }: { bounds: FieldBounds }) {
+  return <group position={[bounds.maxX + 4.6, 0, bounds.minZ + 4]}>
+    <mesh position={[0, 0.7, 0]} castShadow>
+      <boxGeometry args={[2.4, 1.4, 2]} />
+      <meshStandardMaterial color="#b3a58a" roughness={0.92} />
     </mesh>
-    <mesh position={[0, 2.35, 0]} castShadow>
-      <sphereGeometry args={[1.2, 10, 8]} />
-      <meshStandardMaterial color="#3d7342" roughness={0.84} />
+    <mesh position={[0, 1.48, 0]} castShadow>
+      <boxGeometry args={[2.8, 0.18, 2.35]} />
+      <meshStandardMaterial color="#69685a" roughness={0.82} />
     </mesh>
-    <mesh position={[0.85, 2.55, 0.25]} castShadow>
-      <sphereGeometry args={[0.82, 8, 6]} />
-      <meshStandardMaterial color="#4d8b48" roughness={0.84} />
-    </mesh>
-  </group>;
-}
-
-function Fence({ reduced }: { reduced: boolean }) {
-  const posts = useMemo(() => {
-    const list: { x: number; z: number }[] = [];
-    const step = reduced ? 4.2 : 2.7;
-    for (let z = -34; z <= 30; z += step) list.push({ x: -42, z }, { x: 42, z });
-    for (let x = -42; x <= 42; x += step) {
-      if (Math.abs(x) < 2.4) continue;
-      list.push({ x, z: -34 }, { x, z: 30 });
-    }
-    return list;
-  }, [reduced]);
-  const ref = useRef<InstancedMesh>(null);
-  useLayoutEffect(() => {
-    const mesh = ref.current;
-    if (!mesh) return;
-    const object = new Object3D();
-    posts.forEach((post, index) => {
-      object.position.set(post.x, 0.55, post.z);
-      object.rotation.set(0, 0, 0);
-      object.scale.set(1, 0.85 + hash(index) * 0.3, 1);
-      object.updateMatrix();
-      mesh.setMatrixAt(index, object.matrix);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
-  }, [posts]);
-  const rail = (y: number, x: number, z: number, w: number, d: number, key: string) => (
-    <mesh key={key} position={[x, y, z]} castShadow>
-      <boxGeometry args={[w, 0.08, d]} />
-      <meshStandardMaterial color="#7b5b3c" roughness={0.86} />
-    </mesh>
-  );
-  return <>
-    <instancedMesh ref={ref} args={[undefined, undefined, posts.length]} castShadow>
-      <boxGeometry args={[0.12, 1.15, 0.12]} />
-      <meshStandardMaterial color="#6d5138" roughness={0.9} />
-    </instancedMesh>
-    {rail(0.42, -42, -2, 0.08, 64, "w1")}
-    {rail(0.78, -42, -2, 0.08, 64, "w2")}
-    {rail(0.42, 42, -2, 0.08, 64, "e1")}
-    {rail(0.78, 42, -2, 0.08, 64, "e2")}
-    {rail(0.42, -22, -34, 18, 0.08, "n1")}
-    {rail(0.78, -22, -34, 18, 0.08, "n2")}
-    {rail(0.42, 22, -34, 18, 0.08, "n3")}
-    {rail(0.78, 22, -34, 18, 0.08, "n4")}
-    {rail(0.42, -22, 30, 18, 0.08, "s1")}
-    {rail(0.78, -22, 30, 18, 0.08, "s2")}
-    {rail(0.42, 22, 30, 18, 0.08, "s3")}
-    {rail(0.78, 22, 30, 18, 0.08, "s4")}
-  </>;
-}
-
-function Farmhouse() {
-  return <group position={[-15.5, 0, -27.2]}>
-    <mesh position={[0, 2.15, 0]} castShadow receiveShadow>
-      <boxGeometry args={[8.4, 4.3, 6.4]} />
-      <meshStandardMaterial color="#6d645c" roughness={0.88} />
-    </mesh>
-    <mesh position={[5.6, 1.55, 0.2]} castShadow receiveShadow>
-      <boxGeometry args={[3.6, 3.1, 5.1]} />
-      <meshStandardMaterial color="#74685e" roughness={0.9} />
-    </mesh>
-    <mesh position={[0, 4.85, 0]} rotation-y={Math.PI / 4} castShadow>
-      <coneGeometry args={[6.15, 2.35, 4]} />
-      <meshStandardMaterial color="#3a3532" roughness={0.72} />
-    </mesh>
-    <mesh position={[5.6, 3.55, 0.2]} rotation-y={Math.PI / 4} castShadow>
-      <coneGeometry args={[3.15, 1.35, 4]} />
-      <meshStandardMaterial color="#3f3935" roughness={0.72} />
-    </mesh>
-    <mesh position={[2.5, 6.15, -0.8]} castShadow>
-      <boxGeometry args={[0.7, 1.7, 0.7]} />
-      <meshStandardMaterial color="#5a453c" roughness={0.8} />
-    </mesh>
-    <mesh position={[0, 0.12, 3.7]} receiveShadow>
-      <boxGeometry args={[5.4, 0.24, 1.8]} />
-      <meshStandardMaterial color="#8a7560" roughness={0.9} />
-    </mesh>
-    {[-1.8, 0, 1.8].map((x) => (
-      <mesh key={x} position={[x, 1.25, 4.45]} castShadow>
-        <cylinderGeometry args={[0.08, 0.1, 2.15, 6]} />
-        <meshStandardMaterial color="#efe8dc" roughness={0.6} />
-      </mesh>
-    ))}
-    <mesh position={[0, 2.4, 4.15]} castShadow>
-      <boxGeometry args={[5.8, 0.16, 1.7]} />
-      <meshStandardMaterial color="#3f3935" roughness={0.7} />
-    </mesh>
-    <mesh position={[0, 1.05, 3.28]}>
-      <boxGeometry args={[0.95, 2.05, 0.12]} />
-      <meshStandardMaterial color="#4a3426" roughness={0.7} />
-    </mesh>
-    {[[-2.4, 1.35], [2.3, 1.35], [-2.4, 3.05], [0, 3.15], [2.3, 3.05]].map(([x, y]) => (
-      <mesh key={x + ":" + y} position={[x, y, 3.24]}>
-        <boxGeometry args={[0.72, 1.05, 0.08]} />
-        <meshStandardMaterial color="#16303a" metalness={0.35} roughness={0.18} />
-      </mesh>
-    ))}
-  </group>;
-}
-
-function Barn() {
-  return <group position={[11.5, 0, -27.4]}>
-    <mesh position={[0, 2.35, 0]} castShadow receiveShadow>
-      <boxGeometry args={[11.2, 4.7, 7.4]} />
-      <meshStandardMaterial color="#8d2e2a" roughness={0.74} />
-    </mesh>
-    <mesh position={[0, 5.35, 0]} rotation-y={Math.PI / 4} castShadow>
-      <coneGeometry args={[7.4, 2.5, 4]} />
-      <meshStandardMaterial color="#5b4634" roughness={0.78} />
-    </mesh>
-    <mesh position={[0, 1.55, 3.75]}>
-      <boxGeometry args={[2.6, 3.05, 0.1]} />
-      <meshStandardMaterial color="#d9c7a2" roughness={0.8} />
-    </mesh>
-    <mesh position={[0, 3.55, 3.76]}>
-      <boxGeometry args={[10.4, 0.28, 0.08]} />
-      <meshStandardMaterial color="#f3ead7" />
-    </mesh>
-    <mesh position={[-3.2, 2.4, 3.76]}>
-      <boxGeometry args={[1.15, 0.9, 0.08]} />
-      <meshStandardMaterial color="#1b2c33" metalness={0.3} roughness={0.2} />
-    </mesh>
-    <mesh position={[3.2, 2.4, 3.76]}>
-      <boxGeometry args={[1.15, 0.9, 0.08]} />
-      <meshStandardMaterial color="#1b2c33" metalness={0.3} roughness={0.2} />
-    </mesh>
-    {[-2.2, 2.2].map((x) => (
-      <group key={x} position={[x, 0, -4.3]}>
-        <mesh position={[0, 3.4, 0]} castShadow>
-          <cylinderGeometry args={[1.45, 1.5, 6.8, 16]} />
-          <meshStandardMaterial color="#c5c8cc" metalness={0.55} roughness={0.32} />
-        </mesh>
-        <mesh position={[0, 6.85, 0]} castShadow>
-          <sphereGeometry args={[1.48, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          <meshStandardMaterial color="#6e8d86" metalness={0.48} roughness={0.38} />
-        </mesh>
-        <mesh position={[0, 2.2, 0]}>
-          <cylinderGeometry args={[1.55, 1.55, 0.12, 16]} />
-          <meshStandardMaterial color="#8d9498" metalness={0.6} roughness={0.3} />
-        </mesh>
-      </group>
-    ))}
-    <mesh position={[-6.4, 0.42, 1.2]} rotation={[0, 0.4, Math.PI / 2]} castShadow>
-      <cylinderGeometry args={[0.42, 0.42, 1.15, 10]} />
-      <meshStandardMaterial color="#c6a25a" roughness={0.85} />
-    </mesh>
-    <mesh position={[-6.2, 0.42, 2.3]} rotation={[0.2, 0.2, Math.PI / 2]} castShadow>
-      <cylinderGeometry args={[0.38, 0.38, 1.05, 10]} />
-      <meshStandardMaterial color="#b8924a" roughness={0.85} />
-    </mesh>
-  </group>;
-}
-
-function Windmill({ reduced }: { reduced: boolean }) {
-  const blades = useRef<Group>(null);
-  useFrame((_, delta) => {
-    if (blades.current && !reduced) blades.current.rotation.z += delta * 0.65;
-  });
-  return <group position={[-37.5, 0, -1.5]}>
-    <mesh position={[0, 3.3, 0]} castShadow>
-      <cylinderGeometry args={[0.38, 0.85, 6.6, 8]} />
-      <meshStandardMaterial color="#e4dfd6" roughness={0.78} />
-    </mesh>
-    <mesh position={[0, 1.15, 0.7]}>
-      <boxGeometry args={[0.55, 1.3, 0.08]} />
-      <meshStandardMaterial color="#4a3426" />
-    </mesh>
-    <mesh position={[0, 6.85, 0.35]} castShadow>
-      <boxGeometry args={[1.05, 0.8, 1.25]} />
-      <meshStandardMaterial color="#6a5644" roughness={0.7} />
-    </mesh>
-    <mesh position={[0, 7.55, 0.35]}>
-      <coneGeometry args={[0.85, 0.7, 4]} />
-      <meshStandardMaterial color="#3e3834" />
-    </mesh>
-    <group ref={blades} position={[0, 6.85, 1.05]}>
-      {[0, 1, 2, 3].map((index) => (
-        <group key={index} rotation-z={index * Math.PI / 2}>
-          <mesh position={[0, 1.65, 0]} castShadow>
-            <boxGeometry args={[0.22, 3.15, 0.06]} />
-            <meshStandardMaterial color="#f4f1ea" roughness={0.55} />
-          </mesh>
-        </group>
-      ))}
-      <mesh>
-        <sphereGeometry args={[0.22, 10, 8]} />
-        <meshStandardMaterial color="#c0392b" />
-      </mesh>
-    </group>
-  </group>;
-}
-
-function WaterTower() {
-  const legs: [number, number][] = [[-1.35, -1.35], [1.35, -1.35], [-1.35, 1.35], [1.35, 1.35]];
-  return <group position={[33.5, 0, -6]}>
-    {legs.map(([x, z]) => (
-      <mesh key={x + ":" + z} position={[x, 3.3, z]} castShadow>
-        <cylinderGeometry args={[0.1, 0.16, 6.6, 6]} />
-        <meshStandardMaterial color="#8d9294" metalness={0.45} roughness={0.4} />
-      </mesh>
-    ))}
-    <mesh position={[0, 3.1, 0]}>
-      <boxGeometry args={[2.4, 0.1, 2.4]} />
-      <meshStandardMaterial color="#6a7072" metalness={0.4} />
-    </mesh>
-    <mesh position={[0, 6.9, 0]} castShadow>
-      <cylinderGeometry args={[2.25, 2.35, 2.7, 18]} />
-      <meshStandardMaterial color="#9aa2a4" metalness={0.62} roughness={0.28} />
-    </mesh>
-    <mesh position={[0, 8.15, 0]}>
-      <cylinderGeometry args={[2.4, 2.15, 0.28, 18]} />
-      <meshStandardMaterial color="#7f8789" metalness={0.55} roughness={0.3} />
-    </mesh>
-    <mesh position={[0, 7.55, 0]}>
-      <cylinderGeometry args={[2.05, 2.05, 0.12, 18]} />
-      <meshStandardMaterial color="#3e86b0" metalness={0.15} roughness={0.12} />
-    </mesh>
-    <mesh position={[0.2, 3.4, 2.15]}>
-      <boxGeometry args={[0.45, 3.2, 0.08]} />
-      <meshStandardMaterial color="#5c6568" metalness={0.4} />
-    </mesh>
-  </group>;
-}
-
-function Tractor() {
-  return <group position={[0.2, 0, 12.4]} rotation-y={0.35}>
-    <mesh position={[-0.72, 0.58, -0.15]} rotation-z={Math.PI / 2} castShadow>
-      <cylinderGeometry args={[0.58, 0.58, 0.28, 14]} />
-      <meshStandardMaterial color="#1a1a1a" roughness={0.7} />
-    </mesh>
-    <mesh position={[0.72, 0.58, -0.15]} rotation-z={Math.PI / 2} castShadow>
-      <cylinderGeometry args={[0.58, 0.58, 0.28, 14]} />
-      <meshStandardMaterial color="#1a1a1a" roughness={0.7} />
-    </mesh>
-    <mesh position={[-0.72, 0.58, -0.15]} rotation-z={Math.PI / 2}>
-      <cylinderGeometry args={[0.32, 0.32, 0.3, 12]} />
-      <meshStandardMaterial color="#666" metalness={0.6} roughness={0.35} />
-    </mesh>
-    <mesh position={[0.72, 0.58, -0.15]} rotation-z={Math.PI / 2}>
-      <cylinderGeometry args={[0.32, 0.32, 0.3, 12]} />
-      <meshStandardMaterial color="#666" metalness={0.6} roughness={0.35} />
-    </mesh>
-    <mesh position={[-0.62, 0.32, 1.15]} rotation-z={Math.PI / 2} castShadow>
-      <cylinderGeometry args={[0.28, 0.28, 0.18, 12]} />
-      <meshStandardMaterial color="#1a1a1a" roughness={0.7} />
-    </mesh>
-    <mesh position={[0.62, 0.32, 1.15]} rotation-z={Math.PI / 2} castShadow>
-      <cylinderGeometry args={[0.28, 0.28, 0.18, 12]} />
-      <meshStandardMaterial color="#1a1a1a" roughness={0.7} />
-    </mesh>
-    <mesh position={[0, 0.78, 0.15]} castShadow>
-      <boxGeometry args={[1.15, 0.55, 2.15]} />
-      <meshStandardMaterial color="#c0392b" roughness={0.45} metalness={0.08} />
-    </mesh>
-    <mesh position={[0, 1.25, -0.35]} castShadow>
-      <boxGeometry args={[1.05, 0.7, 0.95]} />
-      <meshStandardMaterial color="#d6453d" roughness={0.4} />
-    </mesh>
-    <mesh position={[0, 1.55, 0.35]}>
-      <boxGeometry args={[0.95, 0.55, 0.08]} />
-      <meshStandardMaterial color="#9fd8ea" metalness={0.2} roughness={0.08} />
-    </mesh>
-    <mesh position={[0.55, 1.15, -0.85]} castShadow>
-      <cylinderGeometry args={[0.05, 0.05, 0.7, 6]} />
-      <meshStandardMaterial color="#222" />
-    </mesh>
-    <mesh position={[0, 0.55, 1.55]}>
-      <boxGeometry args={[0.9, 0.12, 0.45]} />
-      <meshStandardMaterial color="#7f8c8d" metalness={0.4} />
-    </mesh>
-  </group>;
-}
-
-function Shed() {
-  return <group position={[32.2, 0, 8.5]}>
-    <mesh position={[0, 1.15, 0]} castShadow receiveShadow>
-      <boxGeometry args={[3.4, 2.3, 2.5]} />
-      <meshStandardMaterial color="#8d6844" roughness={0.86} />
-    </mesh>
-    <mesh position={[0, 2.55, 0]} rotation-y={Math.PI / 4} castShadow>
-      <coneGeometry args={[2.45, 1.15, 4]} />
-      <meshStandardMaterial color="#5c4030" roughness={0.8} />
-    </mesh>
-    <mesh position={[0, 0.85, 1.28]}>
-      <boxGeometry args={[1.1, 1.5, 0.08]} />
-      <meshStandardMaterial color="#4a3424" />
+    <mesh position={[1.65, 0.85, -0.2]} castShadow>
+      <cylinderGeometry args={[0.76, 0.76, 1.7, 12]} />
+      <meshStandardMaterial color="#5c8794" metalness={0.15} roughness={0.5} />
     </mesh>
   </group>;
 }
@@ -1228,8 +925,8 @@ const grassTuftPlane = new PlaneGeometry(0.78, 0.86);
 grassTuftPlane.translate(0, 0.43, 0);
 
 /** Alpha-clipped instanced foliage avoids opaque cone-shaped grass placeholders. */
-function GrassTufts({ reduced }: { reduced: boolean }) {
-  const count = reduced ? 80 : 180;
+function GrassTufts({ reduced, bounds }: { reduced: boolean; bounds: FieldBounds }) {
+  const count = reduced ? 56 : 120;
   const ref = useRef<InstancedMesh>(null);
   const cutout = useLoader(TextureLoader, `${import.meta.env.BASE_URL}field/grass-cutout.svg`);
   useLayoutEffect(() => {
@@ -1237,11 +934,13 @@ function GrassTufts({ reduced }: { reduced: boolean }) {
     cutout.needsUpdate = true;
   }, [cutout]);
   const spots = useMemo(() => Array.from({ length: count }, (_, index) => {
-    const band = index % 3;
-    const x = band === 0 ? 6 + hash(index) * 22 : band === 1 ? -34 + hash(index + 2) * 8 : 28 + hash(index + 5) * 8;
-    const z = band === 0 ? 6 + hash(index + 1) * 16 : -8 + hash(index + 3) * 28;
-    return { x, z, scale: 0.6 + hash(index + 4) };
-  }), [count]);
+    const edge = index % 4, along = hash(index + 1), distance = 3.2 + hash(index + 4) * 4.6;
+    const x = edge === 0 ? bounds.minX - distance : edge === 1 ? bounds.maxX + distance
+      : bounds.minX + along * bounds.width;
+    const z = edge === 2 ? bounds.minZ - distance : edge === 3 ? bounds.maxZ + distance
+      : bounds.minZ + along * bounds.depth;
+    return { x, z, scale: 0.6 + hash(index + 5) };
+  }), [bounds, count]);
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
@@ -1269,14 +968,14 @@ function GrassTufts({ reduced }: { reduced: boolean }) {
 
 export default function FarmCanvas(props: Props) {
   const { layout, onSelect, reduced, selected, side, mode, showRoots, showMoisture, soilDepth } = props;
-  const lastZ = layout[layout.length - 1].z;
+  const bounds = useMemo(() => fieldBounds(layout), [layout]);
   return <Canvas
     aria-label="Interactive three-dimensional farm"
     frameloop={reduced ? "demand" : "always"}
     dpr={reduced ? 1 : [1, 1.5]}
     shadows={!reduced}
     gl={{ alpha: false, antialias: !reduced, powerPreference: reduced ? "low-power" : "high-performance" }}
-    camera={{ position: [18, 9.2, 22], near: 0.35, far: 500, fov: 46 }}
+    camera={{ position: [0, 30, 40], near: 0.35, far: 350, fov: 46 }}
     fallback={<p className="lf-canvas-error">3D is unavailable. Choose 2D map to continue.</p>}
   >
     <color attach="background" args={["#c5d6e6"]} />
@@ -1302,15 +1001,10 @@ export default function FarmCanvas(props: Props) {
     <directionalLight position={[28, 14, 24]} color="#d5e6f8" intensity={0.38} />
     <CameraRig {...props} />
     <ContextGuard onUnavailable={props.onUnavailable} />
-    <Landscape lastZ={lastZ} reduced={reduced} pit={mode === "soil" ? selected : null} />
-    <Fence reduced={reduced} />
-    <Farmhouse />
-    <Barn />
-    <Windmill reduced={reduced} />
-    <WaterTower />
-    <Shed />
-    <Tractor />
-    <GrassTufts reduced={reduced} />
+    <Landscape bounds={bounds} layout={layout} reduced={reduced}
+      pit={mode === "soil" ? selected : null} showPaths={props.illustrative === true} />
+    {props.illustrative && <PumpStation bounds={bounds} />}
+    <GrassTufts reduced={reduced} bounds={bounds} />
     {layout.map((plot) => <CropPlot key={plot.id} plot={plot} active={selected.id === plot.id} side={side} reduced={reduced}
       cutaway={mode === "soil" && plot.id === selected.id}
       canopyFraction={selected.id === plot.id ? props.canopyFraction : undefined} illustrative={props.illustrative} onSelect={onSelect} />)}
